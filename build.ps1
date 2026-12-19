@@ -34,6 +34,9 @@ $files = [ordered]@{
     "BepInEx/plugins/Devour.VRMAvatarMod/$dll" = Join-Path $Artifacts "bin/Devour.VRMAvatarMod/release/$dll"
     'DEVOUR-VRMAvatarMod/Models/Lumen.vrm' = $sample
     'DEVOUR-VRMAvatarMod/README.md' = Join-Path $PSScriptRoot 'README.md'
+    'DEVOUR-VRMAvatarMod/README.zh-CN.md' = Join-Path $PSScriptRoot 'README.zh-CN.md'
+    'DEVOUR-VRMAvatarMod/TESTING.md' = Join-Path $PSScriptRoot 'TESTING.md'
+    'DEVOUR-VRMAvatarMod/CHANGELOG.md' = Join-Path $PSScriptRoot 'CHANGELOG.md'
     'DEVOUR-VRMAvatarMod/NOTICE.md' = Join-Path $PSScriptRoot 'NOTICE.md'
     'DEVOUR-VRMAvatarMod/LICENSE' = Join-Path $PSScriptRoot 'LICENSE'
 }

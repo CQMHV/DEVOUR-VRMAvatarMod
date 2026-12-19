@@ -1,4 +1,24 @@
-# DEVOUR-VRMAvatarMod 1.0.0 本机验收
+# Multiplayer acceptance · 0.4.0 test build
+
+**Status: local simulation only.** No public release until two separate clients verify the feature. The earlier single-player results below do not demonstrate network support.
+
+## Offline checks
+
+Run `./build.ps1 -TestsOnly` in PowerShell 7. Two simulated clients share an in-memory lobby. Checks cover both directions, a player wearing the original outfit, missing files, unequipping, invalid IDs, ambiguous identities, delayed writes, departures and room changes. These tests do not load Steam, Bolt or Unity.
+
+## Two-PC checklist · pending
+
+1. Use the same test ZIP on two PCs with separate accounts. Keep Lumen on both. Player A equips Lumen and player B wears the original. In a private Steam lobby, confirm B sees A as Lumen and A sees B as the original.
+2. Swap roles. Equip the same avatar simultaneously, then change only one player. Verify the other player stays unchanged and F5 affects only the local camera.
+3. Start a match. Check that both peers remain identifiable after the scene change and return to the lobby. Verify movement, flashlight use, hiding and revives. Confirm voice and normal gameplay are unaffected.
+4. With one model absent on the receiving PC, check the original outfit remains visible. Restore that file and rescan. Check leaving, rejoining, host changes and a client without the mod.
+5. Record game and mod versions and which checks passed in each direction. Inspect only `[Sync]` lines in `BepInEx/LogOutput.log`. Do not post full logs, player identifiers, room codes or private models.
+
+## 双端验收 · 尚未执行
+
+两台电脑使用不同账号和相同测试包，在私人房间互换房主和客机。分别检查单方穿戴、双方同款、换装、恢复原版、缺失模型、刷新目录、进入地图、退房重进和未装模组的队友。确认没有串模、隐身、重复人物或语音异常。记录每个方向的结果，仅分享脱敏后的 `[Sync]` 日志。
+
+## 既有单人验证记录
 
 2026-12-20，Windows x64，DEVOUR v6.0.37，Steam Build 26959840，Unity 2022.3.62f2，BepInEx 6.0.0-be.794。仅使用单人模式。
 
@@ -28,5 +48,5 @@
 - Lumen 在选角时手电筒靠近腕部，手柄与手掌有偏差。道具沿用原角色的挂点，模组没有强制移动手腕。
 - 候选构建使用 Lumen 进入单人普通农舍，F5 切换到第三人称后模型可见，首帧髋部距离为 0.157，开灯后可见手臂弯曲。短按 W 后切回第一人称，经主菜单正常退出。BepInEx 本次日志未检出 Error、Exception 或 Fatal。
 - 农舍夜景较暗，未确认每一步的脚底接触、手指贴合、长时间跑动及复杂互动。未进入联机房。保留用户选择的 Lumen。
-- 1.0.0 沿用上述实测的插件逻辑，仅调整版本号和文档。游戏内复测使用候选构建。
+- 上述记录来自联机改动前的单人构建。
 
