@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Devour.VRMAvatarMod.Models;
+using Devour.VRMAvatarMod.Multiplayer;
 using Devour.VRMAvatarMod.Rendering;
 using Devour.VRMAvatarMod.UI;
 using UnityEngine;
@@ -11,6 +12,7 @@ namespace Devour.VRMAvatarMod;
 internal sealed class Session : IDisposable
 {
     private readonly Appearance appearance;
+    private readonly RemotePlayers remotes = new();
     private Task<Catalog> scan;
     private Task<Model> load;
     private ModelAssets assets;
@@ -142,6 +144,7 @@ internal sealed class Session : IDisposable
             appearance.Dispose();
             Plugin.Logger.LogError(error);
         }
+        remotes.Tick(SteamRoom.Current, Catalog, Active, player);
         if (assets == null) return;
         if (Time.unscaledTime >= nextCheck)
         {
@@ -218,6 +221,7 @@ internal sealed class Session : IDisposable
 
     public void Animate()
     {
+        remotes.Animate();
         appearance.Animate();
         try
         {
@@ -231,6 +235,7 @@ internal sealed class Session : IDisposable
 
     public void Dispose()
     {
+        remotes.Dispose();
         appearance.Dispose();
         Release();
     }

@@ -4,6 +4,6 @@
         <OutputType>Exe</OutputType>
     </PropertyGroup>
     <ItemGroup>
-        <Compile Include="../src/ModInfo.cs;../src/Models/*.cs;../src/Vrm/*.cs" />
+        <Compile Include="../src/Multiplayer/RoomSync.cs;../src/ModInfo.cs;../src/Models/*.cs;../src/Vrm/*.cs" />
     </ItemGroup>
 </Project>

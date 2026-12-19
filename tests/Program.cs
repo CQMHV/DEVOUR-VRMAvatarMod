@@ -64,7 +64,9 @@ try
         Require(Catalog.Scan(folder).Find(bareId)?.Info.Name == model.Info.Name, "identity independent of filename");
         string metadata = Path.Combine(folder, "avatar.json");
         File.WriteAllText(metadata, """{"id":"studio.test","model":"item.vrm"}""");
-        var entry = Catalog.Scan(folder).Find("studio.test");
+        var catalog = Catalog.Scan(folder);
+        SyncTests.Run(catalog, Require);
+        var entry = catalog.Find("studio.test");
         Require(entry?.Load().Info.Id == "studio.test", "explicit package ID");
         File.WriteAllText(metadata, """{"id":"studio.updated"}""");
         Reject(() => entry.Load(), "different ID after scan");
