@@ -10,7 +10,6 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $Artifacts = [IO.Path]::GetFullPath($Artifacts)
-$sample = Join-Path $PSScriptRoot 'sample/Lumen.vrm'
 function Invoke-DotNetBuild([string]$Project, [string[]]$Properties) {
     dotnet build (Join-Path $PSScriptRoot $Project) -c Release --artifacts-path $Artifacts --nologo @Properties
     if ($LASTEXITCODE -ne 0) { throw "$Project build failed." }
@@ -18,7 +17,7 @@ function Invoke-DotNetBuild([string]$Project, [string[]]$Properties) {
 
 if ($TestsOnly -and $Package) { throw 'Choose either -Package or -TestsOnly.' }
 Invoke-DotNetBuild 'tests/CoreTests.csproj' @()
-dotnet (Join-Path $Artifacts 'bin/CoreTests/release/CoreTests.dll') $sample
+dotnet (Join-Path $Artifacts 'bin/CoreTests/release/CoreTests.dll')
 if ($LASTEXITCODE -ne 0) { throw 'VRM tests failed.' }
 if ($TestsOnly) { return }
 if (!$GameRoot) { throw 'Use -GameRoot with your DEVOUR install or set DEVOUR_ROOT.' }
@@ -28,17 +27,15 @@ $bep = Join-Path $game 'BepInEx'
 Invoke-DotNetBuild 'src/Devour.VRMAvatarMod.csproj' @("-p:BepRoot=$bep")
 if (!$Package) { return }
 $version = ([xml](Get-Content -LiteralPath "$PSScriptRoot/Directory.Build.props" -Raw)).Project.PropertyGroup.Version
-$zipPath = Join-Path $Artifacts "DEVOUR-VRMAvatarMod-$version-win-x64.zip"
-$dll = 'Devour.VRMAvatarMod.dll'
+$notes = & "$PSScriptRoot/Get-ReleaseNotes.ps1" -Version $version
+$out = Join-Path $Artifacts 'packages'
+[void][IO.Directory]::CreateDirectory($out)
+$zipPath = Join-Path $out "DEVOUR-VRMAvatarMod-$version-win-x64.zip"
+$plugin = 'BepInEx/plugins/Devour.VRMAvatarMod'
 $files = [ordered]@{
-    "BepInEx/plugins/Devour.VRMAvatarMod/$dll" = Join-Path $Artifacts "bin/Devour.VRMAvatarMod/release/$dll"
-    'DEVOUR-VRMAvatarMod/Models/Lumen.vrm' = $sample
-    'DEVOUR-VRMAvatarMod/README.md' = Join-Path $PSScriptRoot 'README.md'
-    'DEVOUR-VRMAvatarMod/README.zh-CN.md' = Join-Path $PSScriptRoot 'README.zh-CN.md'
-    'DEVOUR-VRMAvatarMod/TESTING.md' = Join-Path $PSScriptRoot 'TESTING.md'
-    'DEVOUR-VRMAvatarMod/CHANGELOG.md' = Join-Path $PSScriptRoot 'CHANGELOG.md'
-    'DEVOUR-VRMAvatarMod/NOTICE.md' = Join-Path $PSScriptRoot 'NOTICE.md'
-    'DEVOUR-VRMAvatarMod/LICENSE' = Join-Path $PSScriptRoot 'LICENSE'
+    "$plugin/Devour.VRMAvatarMod.dll" = Join-Path $Artifacts 'bin/Devour.VRMAvatarMod/release/Devour.VRMAvatarMod.dll'
+    "$plugin/LICENSE" = Join-Path $PSScriptRoot 'LICENSE'
+    'README.txt' = Join-Path $PSScriptRoot 'docs/Play.txt'
 }
 foreach ($path in $files.Values) {
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing $path" }
@@ -46,6 +43,8 @@ foreach ($path in $files.Values) {
 $tempPath = "$zipPath.$([guid]::NewGuid().ToString('N')).tmp"
 $zip = [IO.Compression.ZipFile]::Open($tempPath, 'Create')
 try {
+    $models = $zip.CreateEntry('DEVOUR-VRMAvatarMod/Models/')
+    $models.LastWriteTime = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
     foreach ($key in $files.Keys) {
         $entry = $zip.CreateEntry($key)
         $entry.LastWriteTime = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
@@ -57,4 +56,9 @@ try {
     }
 } finally { $zip.Dispose() }
 [IO.File]::Move($tempPath, $zipPath, $true)
-Get-FileHash -LiteralPath $zipPath -Algorithm SHA256
+$hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -LiteralPath "$zipPath.sha256" -Value "$hash  $([IO.Path]::GetFileName($zipPath))" -Encoding ascii
+Set-Content -LiteralPath "$Artifacts/release-notes.md" -Value $notes -Encoding utf8NoBOM
+& "$PSScriptRoot/tests/Packages.ps1" -Archive $zipPath -Version $version
+$zipPath
+"$zipPath.sha256"

@@ -1,0 +1,54 @@
+DEVOUR-VRMAvatarMod | Windows x64 | English / 简体中文
+https://github.com/CQMHV/DEVOUR-VRMAvatarMod
+
+Before you start
+You need BepInEx 6 Unity IL2CPP for Windows x64 and a trusted VRM 1.0 file
+with embedded textures. Download the loader separately from
+https://builds.bepinex.dev/projects/bepinex_be
+Tested loader: BepInEx-Unity.IL2CPP-win-x64 6.0.0-be.794
+
+1. Close DEVOUR. In Steam, right-click DEVOUR > Manage > Browse local files.
+   Keep the folder containing DEVOUR.exe open.
+2. If BepInEx already works, skip this step. Otherwise extract the loader
+   beside DEVOUR.exe. Do not overwrite an existing loader or winhttp.dll.
+   Start the game once, wait for the menu and exit.
+3. Copy both BepInEx and DEVOUR-VRMAvatarMod from this ZIP into that folder.
+   Merge folders. Check that these paths start next to DEVOUR.exe:
+   BepInEx/plugins/Devour.VRMAvatarMod/Devour.VRMAvatarMod.dll
+   DEVOUR-VRMAvatarMod/Models/YourModel.vrm (add this file yourself)
+4. Start the game. Open Appearance > VRM. Refresh (刷新), select a card,
+   then equip (穿戴). Restore (恢复原版) clears the current target.
+   F5 switches the camera during play. Toggle 深度修复 if hair looks wrong.
+5. Cycle 对象 to select a boss (主怪) or minion (小怪), then click 设置.
+   Only humanoid enemies are supported. Guests can press F6 to use their
+   own monster choices until they return to the lobby. Press again to undo.
+6. For co-op, install the mod on the host and participating PCs. Copy the
+   same models to each PC separately. Only IDs are shared. Missing models
+   appear as the original characters.
+
+To uninstall, close DEVOUR and remove the plugin DLL shown in step 3.
+Keep your models. For troubleshooting see docs/Compatibility.md on GitHub.
+
+简体中文
+
+请自行准备带内嵌贴图的 VRM 1.0 模型和 BepInEx 6 加载器。
+加载器下载地址见上方，选择 Unity.IL2CPP-win-x64，测试版本为 6.0.0-be.794。
+
+1. 退出游戏。在 Steam 库中右键 DEVOUR → 管理 → 浏览本地文件。
+   打开的文件夹里应能看到 DEVOUR.exe。
+2. 已能正常使用 BepInEx 的玩家跳过此步。首次安装时，把加载器压缩包
+   里的内容解压到 DEVOUR.exe 旁。已有其他加载器或 winhttp.dll 时请勿覆盖。
+   启动游戏，等待进入主菜单后正常退出。
+3. 将本包的 BepInEx 和 DEVOUR-VRMAvatarMod 两个文件夹复制到同一位置，
+   合并同名文件夹。将自己的 .vrm 文件放入 DEVOUR-VRMAvatarMod/Models/。
+   这个目录初始为空。插件和模型的相对路径可对照英文第 3 步。
+4. 启动游戏，打开「外观 → VRM」，点「刷新」。点击卡片试穿，再点「穿戴」
+   保存。「恢复原版」只清除当前对象的选择。进图后按 F5 切换视角。
+   如果发丝遮挡异常，可试着切换「深度修复」。
+5. 点「对象」切到主怪或小怪，选模型后点「设置」。只有人形怪物能换装。
+   客机默认跟随房主，按 F6 本局改用自己的怪物设置，再按一次恢复跟随。
+   回到大厅后重置，不影响玩家外观。
+6. 联机时房主和参与换装的玩家都要装模组，各自放好相同的模型文件。
+   联机只同步模型 ID，缺少文件时显示原版。
+
+卸载时退出游戏，删除英文第 3 步所列的插件 DLL 即可。个人模型可保留。

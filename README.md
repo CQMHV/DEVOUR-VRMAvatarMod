@@ -1,21 +1,33 @@
 # DEVOUR-VRMAvatarMod
 
-[简体中文](README.zh-CN.md) · [Co-op test plan](TESTING.md) · [Changelog](CHANGELOG.md) · [Attribution](NOTICE.md)
+[简体中文](README.zh-CN.md) · [Player guide](docs/Play.txt) · [Model format](docs/Models.md) · [Compatibility](docs/Compatibility.md) · [Changelog](CHANGELOG.md) · [Attribution](NOTICE.md)
 
-**Multiplayer testing in progress.** The local-only 1.0.0 release has been withdrawn. Please wait for a verified two-player build before distributing the mod.
+**1.0.0 · Bring your own self-contained VRM 1.0 model.** Download the [Windows x64 ZIP](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest). The loader and models are separate.
 
 Wear a VRM 1.0 avatar in DEVOUR on Windows x64. Preview models in **Appearance → VRM**, equip one, and press **F5** during gameplay to switch between first and third person. Unity Humanoid drives the body, with automatic blinking and SpringBone motion.
 
-## Install a test build
+## Monster models
 
-1. Install [BepInEx 6 IL2CPP for Windows x64](https://builds.bepinex.dev/projects/bepinex_be), launch the game once and exit. The single-player build was tested with DEVOUR 6.0.37, Unity 2022.3.62f2 and BepInEx 6.0.0-be.794.
-2. Extract the test ZIP beside `DEVOUR.exe`. Merge folders and keep your own models. Try the included Lumen robot or copy trusted, self-contained VRM 1.0 files into `DEVOUR-VRMAvatarMod/Models/`.
+In Appearance → VRM, cycle 对象 · 玩家 to 主怪 (boss) or 小怪 (minions), select a model and press 设置. 恢复原版 clears only that target. The preview uses the player rig. Solo players and hosts use their own settings. Guests follow the host by default. Press F6 or click 跟随房主 to use both personal selections for this round. Toggle again to follow the host. Returning to the lobby or disconnecting resets the override. F5 and player outfits are independent.
+
+Only humanoid enemies with matching local files are eligible. Material effects may differ. The network shares IDs only.
+
+## Install on Windows x64
+
+Close the game. Open Steam → DEVOUR → Manage → Browse local files.
+
+1. If needed, install [BepInEx 6 IL2CPP for Windows x64](https://builds.bepinex.dev/projects/bepinex_be), launch the game once and exit. The single-player build was tested with DEVOUR 6.0.37, Unity 2022.3.62f2 and BepInEx 6.0.0-be.794.
+2. Extract the win-x64 ZIP beside `DEVOUR.exe`. Merge folders and keep your own models. Copy trusted, self-contained VRM 1.0 files into `DEVOUR-VRMAvatarMod/Models/`.
 3. In the VRM tab, click a card to preview it. Choose **穿戴** to equip, **刷新** to rescan or **恢复原版** to clear your selection. Only an equipped model is saved.
 4. To uninstall, exit the game and remove `BepInEx/plugins/Devour.VRMAvatarMod/Devour.VRMAvatarMod.dll`.
 
-## Co-op test goals
+The 深度修复 button in the VRM tab toggles the local depth fix. It defaults to on, applies immediately and saves your choice. Turn it off if hair overlaps incorrectly.
 
-Use the same test build on both PCs. Each PC needs a local copy of each model it should display. When the game provides a shared Steam lobby, the test build writes your equipped model ID to your own lobby member data. Lobby members can read that ID. No model files, paths or voice data are sent. Equipping the original clears the field. The mod matches a remote character by its game-provided Steam identity and connection number. Sessions without a shared Steam lobby have no avatar sync. A missing or ambiguous model should leave the original character visible. See the [two-player checklist](TESTING.md) before reporting results.
+## Co-op
+
+Use this build on the host and each participating client. Keep a local copy of each model you want to see. The host advertises a room-scoped capability in its Photon player properties. It contains a protocol version, channel number, room fingerprint and session nonce. Avatar IDs travel on a dedicated Photon Bolt stream. Model files, paths, names and voice are never sent by the mod.
+
+A client sends only after it recognizes the host's capability. The host relays a roster only to connections that have announced themselves on that stream. Remote avatars follow Bolt entity IDs. A missing model leaves the original visible. With an unmodified host or no matching Photon room information, only local replacement is available. Mixed rooms and voice still require the [live checklist](TESTING.md).
 
 Identical files share an automatic ID regardless of filename. For a fixed ID, give the model its own subfolder with an `avatar.json` file such as `{"id":"studio.robot","model":"Robot.vrm"}`. Use unique IDs without private information.
 
@@ -32,4 +44,4 @@ Use PowerShell 7 and the .NET 9 SDK. The full build needs the game's generated B
 ./build.ps1 -GameRoot 'C:\Program Files (x86)\Steam\steamapps\common\Devour' -Package
 ```
 
-The build writes to `artifacts/`. See [LICENSE](LICENSE) for AGPL-3.0-only terms and [NOTICE](NOTICE.md) for credits. This is an unofficial mod.
+The build writes the ZIP and SHA-256 checksum to `artifacts/packages/` and release notes to `artifacts/release-notes.md`. See [LICENSE](LICENSE) for AGPL-3.0-only terms and [NOTICE](NOTICE.md) for credits. This is an unofficial mod.
