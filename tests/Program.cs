@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using Devour.VRMAvatarMod;
+using Devour.VRMAvatarMod.Models;
+using Devour.VRMAvatarMod.Vrm;
+
+var directory = Path.Combine(Path.GetTempPath(), "Devour.VRMAvatarMod.Tests-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(directory);
+int count = 0;
+void Require(bool condition, string name)
+{
+    if (!condition) throw new Exception(name);
+    count++;
+}
+void Reject(Action action, string name)
+{
+    try { action(); }
+    catch (Exception e) when (e is InvalidDataException or IOException or OverflowException or ArgumentException)
+    { count++; return; }
+    throw new Exception("Accepted invalid " + name);
+}
+
+try
+{
+    const string modelId = "studio.test";
+    TestFixture(VrmFixture.Create());
+    var section = new Section { Triangles = [0, 1, 2, 1, 3, 2] };
+    Require(Geometry.Indices(section, false) == section.Triangles, "single-sided indices");
+    Require(Geometry.Indices(section, true).SequenceEqual(new[] { 0, 1, 2, 1, 3, 2, 0, 2, 1, 1, 2, 3 }),
+        "reverse only the additional faces");
+    var obstacle = new SpringObstacle(System.Numerics.Vector3.Zero, System.Numerics.Vector3.UnitY, .5f);
+    var point = obstacle.Push(new(.1f, .4f, 0), .1f, System.Numerics.Vector3.UnitX);
+    Require(MathF.Abs(point.X - .6f) < .0001f && point.Y == .4f, "spring capsule contact");
+    var joint = new SpringSegment(1, 2, -1, .05f, 2, .5f, new(0, -.2f, 0), []);
+    var current = System.Numerics.Vector3.UnitY;
+    var previous = current - new System.Numerics.Vector3(.01f, 0, 0);
+    for (int i = 0; i < 240; i++)
+    {
+        var next = SpringSolver.Step(joint, default, System.Numerics.Vector3.UnitY, 1,
+            previous, current, 1f / 60, 1f / 60, 1, []);
+        if (Math.Abs(next.Length() - 1) > .00001f || !float.IsFinite(next.Length()))
+            throw new Exception("Unstable spring simulation");
+        (previous, current) = (current, next);
+    }
+    Require(current.Y > .99f, "spring returns to rest after 240 steps");
+    foreach (var path in args)
+    {
+        using var stream = File.OpenRead(path);
+        var avatar = VrmFile.Read(stream);
+        Require(avatar.Groups.Any(g => g.Bones.Length >= ModelChecks.Required.Length), "humanoid skin");
+        Console.WriteLine($"{avatar.Info.Name}: {avatar.Nodes.Length} nodes, {avatar.Info.Triangles} triangles, {avatar.Info.Draws} draws.");
+    }
+
+    void TestFixture(byte[] bytes)
+    {
+        var model = VrmFile.Read(new MemoryStream(bytes));
+        var bareId = "vrm." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        Require(model.Info.Id == bareId && model.Groups.Length > 0 && model.Info.Triangles > 0, "bare model");
+        Require(model.Groups.Any(g => g.Bones.Length > 0 && g.Weights.Length > 0), "skinned model");
+        string folder = ModInfo.ModelDirectory(directory);
+        Require(folder == Path.Combine(directory, "DEVOUR-VRMAvatarMod", "Models"), "game-root model location");
+        Require(Catalog.Scan(folder).Models.Count == 0 && Directory.Exists(folder), "create empty model directory on first scan");
+        string file = Path.Combine(folder, "item.vrm");
+        File.WriteAllBytes(file, bytes);
+        Require(Catalog.Scan(folder).Find(bareId)?.Info.Name == model.Info.Name, "identity independent of filename");
+        string metadata = Path.Combine(folder, "avatar.json");
+        File.WriteAllText(metadata, """{"id":"studio.test","model":"item.vrm"}""");
+        var entry = Catalog.Scan(folder).Find("studio.test");
+        Require(entry?.Load().Info.Id == "studio.test", "explicit package ID");
+        File.WriteAllText(metadata, """{"id":"studio.updated"}""");
+        Reject(() => entry.Load(), "different ID after scan");
+        Require(Catalog.Scan(folder).Find("studio.updated") != null, "single model in folder");
+        File.WriteAllText(metadata, """{"id":"studio.test","model":"../item.vrm"}""");
+        Require(Catalog.Scan(folder).Issues.Count == 1, "no cross-directory model reference");
+        File.WriteAllText(metadata, """{"id":"studio.test"}""");
+        File.WriteAllBytes(Path.Combine(directory, "bad.vrm"), new byte[32]);
+        var scan = Catalog.Scan(directory);
+        Require(scan.Has(modelId) && scan.Issues.Count == 1, "bad file isolation");
+        string duplicate = Path.Combine(directory, "duplicate");
+        Directory.CreateDirectory(duplicate);
+        File.Copy(file, Path.Combine(duplicate, "copy.vrm"));
+        File.Copy(metadata, Path.Combine(duplicate, "avatar.json"));
+        scan = Catalog.Scan(directory);
+        Require(!scan.Has(modelId) && scan.Conflicts.Contains(modelId), "duplicate ID not selected");
+        foreach (int end in new[] { 0, 19, 31, 45, bytes.Length / 2, bytes.Length - 1 })
+            Reject(() => VrmFile.Read(new MemoryStream(bytes, 0, end)), "truncated GLB");
+        var bad = (byte[])bytes.Clone();
+        bad[0] = 0;
+        Reject(() => VrmFile.Read(new MemoryStream(bad)), "magic");
+        Reject(() => VrmFile.Read(new MemoryStream(bytes), "file/path"), "manifest ID");
+        CheckGlb(bytes);
+        var group = model.Groups.Single();
+        Require(model.Info is { Triangles: 1, Draws: 1, Portrait.Width: 1 }, "embedded metadata");
+        Require(model.Maps.Single() is { Width: 1, Height: 1 }, "embedded texture");
+        Require(model.Materials.Single() is { Mode: SurfaceMode.Cutout, DoubleSided: true, Texture: 0 }, "material");
+        Require(group.Vertices[3] == -1 && group.UV[1] == 1 && group.UV[5] == 0, "mirror X and flip UV");
+        Require(group.Sections.Single().Triangles.SequenceEqual(new[] { 0, 2, 1 }), "triangle winding");
+        Require(group.InverseBind[28] == .25f && group.InverseBind[29] == -1, "bind transform");
+        Require(group.Counts.All(c => c == 2) && group.Weights[0].Index == 1 &&
+            Math.Abs(group.Weights[0].Weight - .8f) < .0001f, "sorted normalized skin weights");
+        Require(model.Nodes[group.Bones[1]].Pose[0] == -.25f, "scene transform");
+        Require(model.Nodes.Where(n => n.BoneSlot >= BoneSlot.LeftHandThumb1).Select(n => n.BoneSlot)
+            .SequenceEqual(new[] { BoneSlot.LeftHandPinky1, BoneSlot.RightHandThumb1,
+                BoneSlot.RightHandThumb2, BoneSlot.RightHandThumb3 }), "optional little finger and VRM 1.0 thumb chain");
+    }
+
+    void CheckGlb(byte[] bytes)
+    {
+        int length = BitConverter.ToInt32(bytes, 12);
+        Model Changed(Action<System.Text.Json.Nodes.JsonNode> change)
+        {
+            var json = System.Text.Json.Nodes.JsonNode.Parse(bytes.AsSpan(20, length));
+            change(json);
+            var replacement = System.Text.Encoding.UTF8.GetBytes(json.ToJsonString());
+            using var output = new MemoryStream();
+            output.Write(bytes, 0, 12);
+            int len = (replacement.Length + 3) & ~3;
+            output.Write(BitConverter.GetBytes(len));
+            output.Write(bytes, 16, 4);
+            output.Write(replacement);
+            while (output.Position % 4 != 0) output.WriteByte(32);
+            output.Write(bytes, 20 + length, bytes.Length - 20 - length);
+            output.Position = 8;
+            output.Write(BitConverter.GetBytes(checked((int)output.Length)));
+            return VrmFile.Read(output, "studio.test");
+        }
+        void Bad(Action<System.Text.Json.Nodes.JsonNode> change, string name) => Reject(() => Changed(change), name);
+        void AddFace(System.Text.Json.Nodes.JsonNode j)
+        {
+            j["extensions"]["VRMC_vrm"]["expressions"] = System.Text.Json.Nodes.JsonNode.Parse("""
+                {"preset":{"blink":{"isBinary":true,"morphTargetBinds":[{"node":15,"index":0,"weight":0.75}]},
+                           "aa":{"morphTargetBinds":[{"node":15,"index":1,"weight":1}]}}}
+                """);
+            j["meshes"][0]["primitives"][0]["targets"] = System.Text.Json.Nodes.JsonNode.Parse(
+                """[{"POSITION":7},{"POSITION":0,"NORMAL":1}]""");
+            j["accessors"].AsArray().Add(System.Text.Json.Nodes.JsonNode.Parse("""
+                {"componentType":5126,"type":"VEC3","count":3,"sparse":{"count":1,
+                  "indices":{"bufferView":1,"byteOffset":1,"componentType":5121},"values":{"bufferView":2}}}
+                """));
+        }
+        var expressions = Changed(AddFace).Groups[0].Shapes;
+        Require(expressions.Length == 1 && expressions[0].Key == Preset.Blink && expressions[0].Binary &&
+            expressions[0].Weight == .75f && expressions[0].Positions[3] == -1, "sparse mirrored blink");
+        Bad(j => { AddFace(j); j["accessors"][7]["sparse"]["indices"]["byteOffset"] = 3; }, "bad sparse index range");
+        Finish Material(string mode, string toon = null) => Changed(j =>
+        {
+            var m = j["materials"][0];
+            m["alphaMode"] = mode;
+            if (toon != null)
+                m["extensions"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["VRMC_materials_mtoon"] = System.Text.Json.Nodes.JsonNode.Parse(toon)
+                };
+        }).Materials.Single();
+        const string depth = """{"specVersion":"1.0","transparentWithZWrite":true,"renderQueueOffsetNumber":1}""";
+        Require(Material("BLEND", depth) is { TransparentWithZWrite: true, RenderQueueOffset: 1,
+            Mode: SurfaceMode.Transparent, DoubleSided: true, Texture: 0 }, "MToon depth-writing blend");
+        Require(Material("BLEND", """{"transparentWithZWrite":true}""") is
+            { TransparentWithZWrite: true, RenderQueueOffset: 0 }, "MToon default depth queue");
+        Require(Material("BLEND", """{"renderQueueOffsetNumber":-4}""") is
+            { TransparentWithZWrite: false, RenderQueueOffset: -4 }, "MToon regular blend");
+        Require(Material("BLEND") is { TransparentWithZWrite: false, RenderQueueOffset: 0 }, "glTF blend defaults");
+        Require(Material("BLEND", """{"transparentWithZWrite":true,"renderQueueOffsetNumber":10}""").RenderQueueOffset == 9
+            && Material("BLEND", """{"renderQueueOffsetNumber":-10}""").RenderQueueOffset == -9, "MToon queue limits");
+        foreach (var mode in new[] { "MASK", "OPAQUE" })
+            Require(Material(mode, depth) is { TransparentWithZWrite: false, RenderQueueOffset: 0 }, "ignore blend settings on " + mode);
+        Reject(() => Material("BLEND", """{"transparentWithZWrite":"true"}"""), "invalid MToon depth flag");
+        void AddSpring(System.Text.Json.Nodes.JsonNode j)
+        {
+            j["extensions"]["VRMC_springBone"] = System.Text.Json.Nodes.JsonNode.Parse("""
+                {"specVersion":"1.0",
+                 "colliders":[{"node":0,"shape":{"capsule":{"offset":[1,0,0],"tail":[2,0,0],"radius":0.2}}}],
+                 "colliderGroups":[{"colliders":[0]}],
+                 "springs":[{"center":0,"joints":[{"node":16},{"node":18}],"colliderGroups":[0]}]}
+                """);
+        }
+        Require(Changed(_ => { }).Springs == null, "no springs without extension");
+        var rig = Changed(AddSpring).Springs;
+        var segment = rig.Segments.Single();
+        Require(segment.Center == 1 && segment.Drag == .5f && segment.Stiffness == 1 &&
+            segment.Colliders.Single() == 0 && segment.Head < segment.Tail, "center, defaults and indirect ancestry");
+        Require(rig.Colliders[0].Offset.X == -1 && rig.Colliders[0].Tail.X == -2, "spring coordinates mirror X");
+        Bad(j => { AddSpring(j); j["extensions"]["VRMC_springBone"]["colliderGroups"][0]["colliders"][0] = 3; }, "invalid collider");
+        Bad(j => { AddSpring(j); j["extensions"]["VRMC_springBone"]["springs"][0]["joints"][1]["node"] = 19; }, "unrelated spring bones");
+        Bad(j => { AddSpring(j); j["extensions"]["VRMC_springBone"]["springs"][0]["joints"][0]["dragForce"] = 2; }, "invalid drag");
+        Bad(j => j["extensions"]["VRMC_vrm"]["specVersion"] = "0.0", "non-1.0");
+        Bad(j => j["buffers"][0]["uri"] = "external.bin", "external buffer");
+        Bad(j => j["images"][0]["uri"] = "external.png", "external image");
+        Bad(j => j["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"].AsObject().Remove("hips"), "missing hips");
+        Bad(j => j["scenes"][0]["nodes"].AsArray().Add(j["scenes"][0]["nodes"][0].GetValue<int>()), "duplicate root");
+        Bad(j => j["skins"][0]["joints"][0] = int.MaxValue, "bad joint");
+        Bad(j => j["bufferViews"][0]["byteOffset"] = int.MaxValue, "buffer overflow");
+        Bad(j => j["bufferViews"][0]["byteLength"] = 1, "accessor range");
+        Bad(j => j["accessors"][0]["count"] = int.MaxValue, "accessor size");
+    }
+    Console.WriteLine($"PASS · {count} checks");
+}
+finally
+{
+    Directory.Delete(directory, true);
+}

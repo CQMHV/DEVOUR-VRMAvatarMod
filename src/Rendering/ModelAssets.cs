@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.Runtime.InteropServices;
+using Devour.VRMAvatarMod.Models;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace Devour.VRMAvatarMod.Rendering;
+
+// Created and disposed on the Unity thread. One copy of each asset per active model ID.
+internal sealed class ModelAssets : IDisposable
+{
+    private readonly List<Object> owned = new();
+    private readonly List<(Material Material, Color Fill)> fills = new();
+    private bool lit;
+
+    public void SetNightFill(bool enabled)
+    {
+        if (lit == enabled) return;
+        foreach (var (material, color) in fills)
+        {
+            if (!material) continue;
+            material.SetColor("_EmissionColor", enabled ? color : Color.black);
+            if (enabled) material.EnableKeyword("_EMISSION");
+            else material.DisableKeyword("_EMISSION");
+        }
+        lit = enabled;
+    }
+    private readonly List<(int Node, int[] Bones, Mesh Mesh, Material[] Materials, FaceBinding[] Face)> groups = new();
+    public readonly Part[] Parts;
+    public readonly SpringRig Springs;
+
+    public ModelAssets(Model data)
+    {
+        Parts = data.Nodes;
+        Springs = data.Springs;
+        try
+        {
+            var textures = data.Maps.Select(map => Own(MakeTexture(map))).ToArray();
+            var materials = data.Materials.Select(m => MakeMaterial(m, textures)).ToArray();
+            foreach (var group in data.Groups)
+            {
+                var mesh = MakeMesh(group, data.Materials);
+                groups.Add((group.Node, group.Bones, mesh,
+                    group.Sections.Select(section => materials[section.Material]).ToArray(), AddShapes(mesh, group)));
+            }
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    private T Own<T>(T resource) where T : Object
+    {
+        owned.Add(resource);
+        // Unity cannot trace this managed cache while no scene renderer references the asset.
+        // The last user releases it explicitly in Dispose.
+        resource.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+        return resource;
+    }
+
+    public bool IsUsable
+    {
+        get
+        {
+            if (groups.Count == 0 || owned.Count == 0) return false;
+            foreach (var asset in owned)
+                if (!asset) return false;
+            foreach (var group in groups)
+                if (group.Mesh.vertexCount == 0 || group.Mesh.subMeshCount != group.Materials.Length ||
+                    group.Mesh.blendShapeCount < group.Face.Length) return false;
+            return true;
+        }
+    }
+
+    public static Texture2D MakeTexture(Map map)
+    {
+        if (map.Width > SystemInfo.maxTextureSize || map.Height > SystemInfo.maxTextureSize)
+            throw new InvalidDataException("Texture exceeds this GPU's maximum size");
+        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+        try
+        {
+            if (!ImageConversion.LoadImage(texture, map.Encoded, true) ||
+                texture.width != map.Width || texture.height != map.Height)
+                throw new InvalidDataException("Unable to decode VRM texture");
+            return texture;
+        }
+        catch { Object.Destroy(texture); throw; }
+    }
+
+    private Material MakeMaterial(Finish m, Texture2D[] textures)
+    {
+        const string shaderName = "Standard";
+        var shader = Shader.Find(shaderName);
+        if (!shader || !shader.isSupported) throw new InvalidDataException("Shader not available: " + shaderName);
+        var mat = Own(new Material(shader));
+        var c = m.Color;
+        var uv = m.TilingOffset;
+        if (m.Texture >= 0)
+        {
+            const string prop = "_MainTex";
+            mat.SetTexture(prop, textures[m.Texture]);
+            mat.SetTexture("_EmissionMap", textures[m.Texture]);
+            mat.SetTextureScale(prop, new Vector2(uv[0], uv[1]));
+            mat.SetTextureOffset(prop, new Vector2(uv[2], uv[3]));
+        }
+        mat.SetColor("_Color", new Color(c[0], c[1], c[2], c[3]));
+        // Add a small floor to avatar albedo in unlit areas without adding lights to the world.
+        float fill = Plugin.NightFill.Value;
+        fills.Add((mat, new Color(c[0] * fill, c[1] * fill, c[2] * fill, 1)));
+        mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+        void Float(string property, float value) { if (mat.HasProperty(property)) mat.SetFloat(property, value); }
+        Float("_Glossiness", 0.12f);
+        if (m.Mode == SurfaceMode.Cutout)
+        {
+            mat.EnableKeyword("_ALPHATEST_ON");
+            Float("_Mode", 1);
+            mat.SetOverrideTag("RenderType", "TransparentCutout");
+            Float("_Cutoff", m.Cutoff);
+            mat.renderQueue = (int)RenderQueue.AlphaTest;
+        }
+        if (m.Mode == SurfaceMode.Transparent)
+        {
+            mat.EnableKeyword("_ALPHABLEND_ON");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            Float("_Mode", 2);
+            Float("_ZWrite", m.TransparentWithZWrite ? 1 : 0);
+            Float("_SrcBlend", (float)BlendMode.SrcAlpha);
+            Float("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            // UniVRM draws depth-writing blends at the start of Unity's transparent range.
+            int queue = m.TransparentWithZWrite ? (int)RenderQueue.GeometryLast + 1 : (int)RenderQueue.Transparent;
+            mat.renderQueue = queue + m.RenderQueueOffset;
+        }
+        return mat;
+    }
+
+    private Mesh MakeMesh(Group g, Finish[] finishes)
+    {
+        var mesh = Own(new Mesh());
+        if (g.Vertices.Length / 3 > ushort.MaxValue) mesh.indexFormat = IndexFormat.UInt32;
+        mesh.vertices = MemoryMarshal.Cast<float, Vector3>(g.Vertices.AsSpan()).ToArray();
+        mesh.normals = MemoryMarshal.Cast<float, Vector3>(g.Normals.AsSpan()).ToArray();
+        mesh.uv = MemoryMarshal.Cast<float, Vector2>(g.UV.AsSpan()).ToArray();
+        mesh.subMeshCount = g.Sections.Length;
+        for (int i = 0; i < g.Sections.Length; ++i)
+        {
+            var section = g.Sections[i];
+            // Built-in Standard culls back faces, so add reversed triangles only where requested.
+            var indices = Geometry.Indices(section, finishes[section.Material].DoubleSided);
+            mesh.SetTriangles(indices, i);
+        }
+
+        if (g.Bones.Length > 0)
+        {
+            mesh.bindposes = MemoryMarshal.Cast<float, Matrix4x4>(g.InverseBind.AsSpan()).ToArray();
+            var weights = new BoneWeight[g.Counts.Length];
+            int next = 0;
+            for (int v = 0; v < weights.Length; ++v)
+            {
+                var length = g.Counts[v];
+                var x = g.Weights[next++];
+                var y = length >= 2 ? g.Weights[next++] : default;
+                var z = length >= 3 ? g.Weights[next++] : default;
+                var w = length == 4 ? g.Weights[next++] : default;
+                weights[v] = new BoneWeight
+                {
+                    boneIndex0 = x.Index, weight0 = x.Weight, boneIndex1 = y.Index, weight1 = y.Weight,
+                    boneIndex2 = z.Index, weight2 = z.Weight, boneIndex3 = w.Index, weight3 = w.Weight
+                };
+            }
+            mesh.boneWeights = weights;
+        }
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    private static FaceBinding[] AddShapes(Mesh mesh, Group group)
+    {
+        var bindings = new FaceBinding[group.Shapes.Length];
+        for (int i = 0; i < bindings.Length; i++)
+        {
+            var shape = group.Shapes[i];
+            var positions = MemoryMarshal.Cast<float, Vector3>(shape.Positions.AsSpan()).ToArray();
+            var normals = shape.Normals == null ? null : MemoryMarshal.Cast<float, Vector3>(shape.Normals.AsSpan()).ToArray();
+            mesh.AddBlendShapeFrame($"{shape.Key}_{i}", 100f, positions, normals, null);
+            bindings[i] = new FaceBinding(shape.Weight, shape.Binary);
+        }
+        return bindings;
+    }
+
+    public (Transform[] Nodes, Dictionary<BoneSlot, Transform> Slots) Instantiate(Transform parent, int layer, Blink face)
+    {
+        if (!IsUsable) throw new InvalidDataException("Incomplete VRM assets before binding");
+        var nodes = new Transform[Parts.Length];
+        var target = new Dictionary<BoneSlot, Transform>();
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            var part = Parts[i];
+            var t = new GameObject(part.BoneSlot.ToString()).transform;
+            nodes[i] = t;
+            t.gameObject.layer = layer;
+            t.SetParent(i == 0 ? parent : nodes[part.Parent], false);
+            var p = part.Pose;
+            t.localPosition = new Vector3(p[0], p[1], p[2]);
+            t.localRotation = new Quaternion(p[3], p[4], p[5], p[6]);
+            t.localScale = new Vector3(p[7], p[8], p[9]);
+            if (part.BoneSlot != BoneSlot.None) target.Add(part.BoneSlot, t);
+        }
+        AddRenderers(nodes, face);
+        return (nodes, target);
+    }
+
+    public float RestTop(Transform[] nodes, Transform body)
+    {
+        float top = 0;
+        foreach (var group in groups)
+        {
+            var bounds = group.Mesh.bounds;
+            var matrix = body.worldToLocalMatrix * nodes[group.Node].localToWorldMatrix;
+            var radius = bounds.extents;
+            float extent = Math.Abs(matrix.m10) * radius.x + Math.Abs(matrix.m11) * radius.y
+                + Math.Abs(matrix.m12) * radius.z;
+            top = Math.Max(top, matrix.MultiplyPoint3x4(bounds.center).y + extent);
+        }
+        return top;
+    }
+
+    private void AddRenderers(Transform[] transforms, Blink face)
+    {
+        foreach (var g in groups)
+        {
+            var go = transforms[g.Node].gameObject;
+            Renderer renderer;
+            if (g.Bones.Length > 0 || g.Face.Length > 0)
+            {
+                var skin = go.AddComponent<SkinnedMeshRenderer>();
+                skin.sharedMesh = g.Mesh;
+                if (g.Bones.Length > 0) skin.bones = g.Bones.Select(b => transforms[b]).ToArray();
+                if (!skin.sharedMesh || skin.sharedMesh.blendShapeCount < g.Face.Length)
+                    throw new InvalidDataException("Incomplete VRM skin before facial animation");
+                if (g.Face.Length > 0) face.Add(skin, g.Face);
+                skin.updateWhenOffscreen = true;
+                renderer = skin;
+            }
+            else
+            {
+                go.AddComponent<MeshFilter>().sharedMesh = g.Mesh;
+                renderer = go.AddComponent<MeshRenderer>();
+            }
+            renderer.sharedMaterials = g.Materials;
+        }
+    }
+
+    public void Dispose()
+    {
+        for (int i = owned.Count - 1; i >= 0; --i)
+        {
+            var asset = owned[i];
+            if (!asset) continue;
+            asset.hideFlags &= ~HideFlags.DontUnloadUnusedAsset;
+            Object.Destroy(asset);
+        }
+        owned.Clear();
+        fills.Clear();
+    }
+}
