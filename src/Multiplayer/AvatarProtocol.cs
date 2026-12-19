@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using System.Text;
+using Devour.VRMAvatarMod.Models;
+
+namespace Devour.VRMAvatarMod.Multiplayer;
+
+// Only the server advertises capability. The session nonce separates successive rooms;
+// it is not a credential. A client packet has no field for claiming a character.
+internal sealed class AvatarProtocol(bool host, Guid session)
+{
+    public const string Channel = "Devour.VRM.2";
+    // Header, roster count, four entity/ID pairs and two monster IDs.
+    public const int MaxBytes = 29 + 1 + 4 * (8 + 1 + 96) + 2 * (1 + 96);
+    private const int MaxPlayers = 4;
+    private const float Interval = 4, Timeout = 13;
+    private const uint Magic = 0x024D5256;
+    private readonly Dictionary<nint, Member> members = new();
+    private readonly Dictionary<ulong, string> models = new();
+    private ulong sequence;
+    private nint server;
+    private byte[] last;
+    private float next;
+    public MonsterOutfits Monsters { get; private set; }
+    public int MemberCount => members.Count;
+    public int ModelCount => models.Count;
+
+    public bool Host => host;
+    public Guid Session => session;
+
+    private sealed class Member
+    {
+        public uint ConnectionId;
+        public ulong Sequence;
+        public float Seen;
+        public string Selection;
+        public byte[] Last;
+        public float Next;
+    }
+
+    public static string Beacon(int channel, string scope, Guid nonce) =>
+        FormattableString.Invariant($"2:{channel}:{scope}:{nonce:N}");
+
+    public static bool TryBeacon(string text, int channel, string scope, out Guid nonce)
+    {
+        nonce = default;
+        return text is { Length: >= 32 and <= 128 } && channel >= 0 && !string.IsNullOrEmpty(scope) &&
+            Guid.TryParseExact(text[^32..], "N", out nonce) && nonce != Guid.Empty &&
+            text == Beacon(channel, scope, nonce);
+    }
+
+    public static AvatarProtocol Connect(AvatarProtocol current, string marker, int channel, string scope,
+        nint server, string active, float now, Action<nint, byte[]> send)
+    {
+        if (server == 0 || !TryBeacon(marker, channel, scope, out var nonce)) return null;
+        var client = current is { Host: false } && current.Session == nonce && current.server == server
+            ? current : new AvatarProtocol(false, nonce);
+        client.ClientTick(server, active, now, send);
+        return client;
+    }
+
+    public void Forget(nint peer)
+    {
+        members.Remove(peer);
+        if (!host && peer == server)
+        {
+            server = 0;
+            last = null;
+            models.Clear();
+            Monsters = default;
+        }
+    }
+
+    public string Model(ulong entity) => models.GetValueOrDefault(entity);
+
+    // Byte lengths are bounded before allocating or looking up a local model.
+    private static string ReadId(BinaryReader input)
+    {
+        int size = input.ReadByte();
+        if (size == 0) return "";
+        if (size > 96) return null;
+        var bytes = input.ReadBytes(size);
+        if (bytes.Length != size) return null;
+        var id = Encoding.ASCII.GetString(bytes);
+        return ModelChecks.IsModelId(id) ? id : null;
+    }
+
+    public bool Receive(nint sender, byte[] bytes, float now, uint connectionId = 0)
+    {
+        if (sender == 0 || (!host && sender != server)) return false;
+        if (bytes is not { Length: >= 30 and <= MaxBytes }) return false;
+        try
+        {
+            using var stream = new MemoryStream(bytes, false);
+            using var input = new BinaryReader(stream);
+            if (input.ReadUInt32() != Magic) return false;
+            if (new Guid(input.ReadBytes(16)) != session) return false;
+            if (input.ReadByte() != (host ? 1 : 2)) return false;
+            ulong number = input.ReadUInt64();
+            members.TryGetValue(sender, out var existing);
+            if (number == 0 || (existing != null && number <= existing.Sequence)) return false;
+            var accepted = existing ?? new Member();
+            if (host)
+            {
+                var id = ReadId(input);
+                if (id == null || stream.Position != stream.Length ||
+                    (existing == null && members.Count >= MaxPlayers - 1)) return false;
+                accepted.Selection = id;
+            }
+            else
+            {
+                int count = input.ReadByte();
+                if (count > MaxPlayers) return false;
+                var snapshot = new Dictionary<ulong, string>();
+                for (int i = 0; i < count; i++)
+                {
+                    ulong entity = input.ReadUInt64();
+                    var id = ReadId(input);
+                    if (entity == 0 || string.IsNullOrEmpty(id) || !snapshot.TryAdd(entity, id)) return false;
+                }
+                var boss = ReadId(input);
+                var demon = ReadId(input);
+                if (boss == null || demon == null || stream.Position != stream.Length) return false;
+                Monsters = new(boss, demon);
+                models.Clear();
+                foreach (var pair in snapshot) models.Add(pair.Key, pair.Value);
+            }
+            accepted.ConnectionId = connectionId;
+            accepted.Sequence = number;
+            accepted.Seen = now;
+            members[sender] = accepted;
+            return true;
+        }
+        catch (EndOfStreamException) { return false; }
+    }
+
+    private byte[] Frame(byte type, byte[] payload)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(Magic);
+        writer.Write(session.ToByteArray());
+        writer.Write(type);
+        writer.Write(++sequence);
+        writer.Write(payload);
+        return stream.ToArray();
+    }
+
+    internal void ClientTick(nint connection, string active, float now, Action<nint, byte[]> send)
+    {
+        if (host) return;
+        if (connection != server) Forget(server);
+        server = connection;
+        if (server == 0) return;
+        if (members.TryGetValue(server, out var state) && now - state.Seen >= Timeout)
+        {
+            models.Clear();
+            Monsters = default;
+        }
+        byte[] id = Encoding.ASCII.GetBytes(ModelChecks.IsModelId(active) ? active : "");
+        if (last != null && last.AsSpan().SequenceEqual(id) && now < next) return;
+        send(server, Frame(1, [(byte)id.Length, .. id]));
+        last = id;
+        next = now + Interval;
+    }
+
+    // Subscriptions come from validated Bolt messages, independent of the scene's avatars.
+    public IEnumerable<(nint Peer, uint ConnectionId)> Subscribers()
+    {
+        foreach (var (peer, member) in members)
+            yield return (peer, member.ConnectionId);
+    }
+
+    // Only the host may associate entities with subscribers. For a client-owned
+    // entity trust Bolt's source, never a replicated connection ID supplied by a client.
+    public static nint ResolvePeer(bool hostOwned, nint source, int stateId,
+        IReadOnlyDictionary<uint, nint> live)
+    {
+        if (!hostOwned) return source != 0 && live.Values.Contains(source) ? source : 0;
+        return stateId > 0 ? live.GetValueOrDefault((uint)stateId) : 0;
+    }
+
+    // Zero is reserved for the local host. Ambiguous scene transitions stay unbound.
+    public void HostTick(IReadOnlySet<nint> connected, IReadOnlyDictionary<ulong, nint> actors,
+        string active, MonsterOutfits outfits, float now, Action<nint, byte[]> send)
+    {
+        if (!host) return;
+        foreach (var key in members.Keys.ToArray())
+            if (!connected.Contains(key) || now - members[key].Seen >= Timeout) Forget(key);
+        models.Clear();
+        foreach (var (entity, peer) in actors.OrderBy(p => p.Key))
+        {
+            if (peer != 0 && actors.Values.Count(value => value == peer) != 1) continue;
+            string id = peer == 0 ? active : members.GetValueOrDefault(peer)?.Selection;
+            if (entity != 0 && ModelChecks.IsModelId(id) && models.Count < MaxPlayers)
+                models.Add(entity, id);
+        }
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write((byte)models.Count);
+        foreach (var (entity, id) in models)
+        {
+            writer.Write(entity);
+            writer.Write((byte)id.Length);
+            writer.Write(Encoding.ASCII.GetBytes(id));
+        }
+        Monsters = outfits;
+        foreach (string choice in new[] { outfits.Boss, outfits.Demon })
+        {
+            string id = ModelChecks.IsModelId(choice) ? choice : "";
+            writer.Write((byte)id.Length);
+            writer.Write(Encoding.ASCII.GetBytes(id));
+        }
+        byte[] payload = stream.ToArray();
+        foreach (var (key, member) in members)
+        {
+            if (member.Last != null && member.Last.AsSpan().SequenceEqual(payload) && now < member.Next) continue;
+            send(key, Frame(2, payload));
+            member.Last = payload;
+            member.Next = now + Interval;
+        }
+    }
+}

@@ -49,6 +49,24 @@ namespace Devour.VRMAvatarMod.Models
 
     public sealed class Finish
     {
+        public bool SampleDepthCoverage => Mode == SurfaceMode.Transparent && TransparentWithZWrite && RenderQueueOffset == 0 &&
+            Texture >= 0 && Color[3] >= .99f;
+
+        public static int DepthQueue(bool enabled, int original) =>
+            enabled && original == 2501 ? 2500 : original;
+
+        // Keep genuinely translucent overlays blended. Inspect a bounded grid at import only.
+        public static bool MostlyOpaque(int width, int height, Func<int, int, float> alpha)
+        {
+            int columns = Math.Min(width, 16), rows = Math.Min(height, 16);
+            if (columns <= 0 || rows <= 0) return false;
+            int solid = 0;
+            for (int y = 0; y < rows; y++)
+                for (int x = 0; x < columns; x++)
+                    if (alpha((2*x+1)*width/(2*columns), (2*y+1)*height/(2*rows)) >= .99f) solid++;
+            return solid * 10 >= columns * rows * 9;
+        }
+
         public int Texture;
         public SurfaceMode Mode;
         public bool DoubleSided;

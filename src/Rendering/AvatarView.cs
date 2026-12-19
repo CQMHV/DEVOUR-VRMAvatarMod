@@ -21,7 +21,7 @@ internal sealed class AvatarView : IDisposable
     private readonly Transform srcHip, dstHip;
     private readonly SpringPlayer springs;
     private readonly Blink blink = new();
-    private bool visible, reported, disposed;
+    private bool visible, disposed;
 
     public bool Matches(CharacterLoader player) =>
         loader && player == loader && loader.hasLoadedOutfit && outfit == loader.loadedOutfit &&
@@ -31,7 +31,7 @@ internal sealed class AvatarView : IDisposable
     public AvatarView(CharacterLoader player, ModelAssets model)
         : this(player.behaviour.animator, player.skinnedMeshRenderers, model, player) { }
 
-    public AvatarView(Animator animator, IEnumerable<SkinnedMeshRenderer> skins, ModelAssets model, CharacterLoader player = null)
+    public AvatarView(Animator animator, IEnumerable<SkinnedMeshRenderer> skins, ModelAssets model, CharacterLoader player = null, bool sceneBody = false, Renderer[] accessories = null)
     {
         loader = player;
         preview = !player;
@@ -45,6 +45,9 @@ internal sealed class AvatarView : IDisposable
             if (skin && skin.sharedMesh) parts.Add(skin);
         if (parts.Count == 0) throw new InvalidDataException("Player outfit has no skin.");
 
+        if (accessories != null)
+            foreach (var item in accessories)
+                if (item) parts.Add(item);
         anchor = new GameObject(ModInfo.Title);
         anchor.SetActive(false);
         try
@@ -58,7 +61,7 @@ internal sealed class AvatarView : IDisposable
             targetAvatar.hideFlags |= HideFlags.DontUnloadUnusedAsset;
             float height = model.RestTop(nodes, root);
             if (!float.IsFinite(height) || height <= 0) throw new InvalidDataException("Invalid avatar height.");
-            float scale = animator.humanScale * (preview ? 1.72f : 1.84f) / height;
+            float scale = animator.humanScale * (preview && !sceneBody ? 1.72f : 1.84f) / height;
             if (!float.IsFinite(scale) || scale <= 0) throw new InvalidDataException("Invalid avatar scale.");
             root.SetParent(animator.transform, false);
             root.localScale = Vector3.one * scale;
@@ -66,7 +69,6 @@ internal sealed class AvatarView : IDisposable
             writer = new PoseHandle(targetAvatar, root);
             if (model.Springs is { Segments.Length: > 0 } rig)
                 springs = new SpringPlayer(rig, nodes, Mathf.Abs(root.lossyScale.x));
-            Plugin.Logger.LogInfo($"Humanoid {sourceAvatar.name}, {target.Count} mapped bones, {muscles.Length} muscles, scale {scale:F3}, preview={preview}.");
         }
         catch { Dispose(); throw; }
     }
@@ -90,11 +92,6 @@ internal sealed class AvatarView : IDisposable
         body = inverse * (body - root.localPosition / humanScale);
         rotation = inverse * rotation;
         writer.Set(ref body, ref rotation, muscles);
-        if (!reported)
-        {
-            reported = true;
-            Plugin.Logger.LogInfo($"Humanoid transfer: normalized height={body.y:F3}, hip distance={(srcHip.position-dstHip.position).magnitude:F3}, hip angular difference={Quaternion.Angle(srcHip.rotation,dstHip.rotation):F1}.");
-        }
         springs?.Animate(dstHip.position, Time.deltaTime, !visible);
         blink.Animate(Time.deltaTime);
         if (visible) return;

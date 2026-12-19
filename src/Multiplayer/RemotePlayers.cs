@@ -9,52 +9,52 @@ namespace Devour.VRMAvatarMod.Multiplayer;
 
 internal sealed class RemotePlayers : IDisposable
 {
-    private readonly RoomSync sync = new();
     private readonly Dictionary<ulong, Peer> peers = new();
-    private ulong lobby;
+    private AvatarProtocol room;
+    public MonsterOutfits Monsters => room?.Monsters ?? default;
     private float nextPoll;
     private bool warned;
 
-    public void Tick(Func<IRoom> current, Catalog catalog, string active, CharacterLoader local)
+    public void Tick(Catalog catalog, string active, CharacterLoader local)
     {
         float now = Time.unscaledTime;
         if (now < nextPoll) return;
         nextPoll = now + .75f;
         try
         {
-            var room = BoltNetwork.IsRunning && !BoltNetwork.IsSinglePlayer ? current() : null;
-            if (!sync.Poll(room, active, now))
+            var players = BoltNetwork.IsRunning && !BoltNetwork.IsSinglePlayer
+                ? Object.FindObjectsOfType<CharacterLoader>().ToArray() : Array.Empty<CharacterLoader>();
+            var sync = BoltChannel.Tick(now, active, players, local);
+            if (sync != room)
             {
                 Dispose();
-                return;
+                room = sync;
             }
-            if (room.Lobby != lobby)
-            {
-                Dispose();
-                lobby = room.Lobby;
-                Plugin.Logger.LogInfo("[Sync] Joined Steam lobby.");
-            }
+            if (sync == null) return;
             var wanted = new Dictionary<ulong, CharacterLoader>();
-            foreach (var loader in Object.FindObjectsOfType<CharacterLoader>())
+            foreach (var loader in players)
             {
-                if (!loader || loader == local || !loader.isActiveAndEnabled || !loader.hasLoadedOutfit ||
+                if (!loader || loader == local) continue;
+                if (!loader.isActiveAndEnabled || !loader.hasLoadedOutfit ||
                     !loader.behaviour || !loader.behaviour.animator || !loader.hipsTransform ||
-                    !loader.entity || !loader.entity.IsAttached || loader.entity.HasControl) continue;
-                var identity = loader.steamInventoryPlayer;
-                if (identity != null)
-                    sync.Map(wanted, identity.SteamId, identity.ConnectionId, loader.state.ConnectionId, loader);
+                    !loader.entity || !loader.entity.IsAttached) continue;
+                if (loader.entity.HasControl) continue;
+                ulong id = loader.entity.NetworkId.PackedValue;
+                SceneBodies.Remember(loader, catalog.Find(sync.Model(id)));
+                if (!wanted.TryAdd(id, loader)) wanted[id] = null;
             }
             foreach (var id in peers.Keys.ToArray())
             {
                 if (wanted.TryGetValue(id, out var target) && target &&
-                    peers[id].Matches(target, sync.Resolve(id, catalog))) continue;
+                    peers[id].Matches(target, catalog.Find(sync.Model(id)))) continue;
                 peers[id].Dispose();
                 peers.Remove(id);
-                Plugin.Logger.LogInfo("[Sync] Removed peer avatar.");
             }
             foreach (var (id, target) in wanted)
             {
-                if (!target || peers.ContainsKey(id) || sync.Resolve(id, catalog) is not { } entry) continue;
+                if (!target || peers.ContainsKey(id)) continue;
+                if (sync.Model(id) is not { } selected) continue;
+                if (catalog.Find(selected) is not { } entry) continue;
                 peers.Add(id, new Peer(target, entry));
             }
             warned = false;
@@ -76,7 +76,7 @@ internal sealed class RemotePlayers : IDisposable
     {
         foreach (var peer in peers.Values) peer.Dispose();
         peers.Clear();
-        lobby = 0;
+        room = null;
     }
 
     private sealed class Peer(CharacterLoader player, Entry entry) : IDisposable
@@ -107,10 +107,10 @@ internal sealed class RemotePlayers : IDisposable
                     assets = new ModelAssets(pending.GetAwaiter().GetResult());
                     pending = null;
                     view = new AvatarView(player, assets);
-                    Plugin.Logger.LogInfo("[Sync] Bound peer avatar.");
                 }
-                view.Animate(view.Matches(player) && player.skinnedMeshRenderers.Any(
-                    part => part && part.enabled && part.gameObject.activeInHierarchy));
+                bool show = view.Matches(player) && player.skinnedMeshRenderers.Any(
+                    part => part && part.enabled && part.gameObject.activeInHierarchy);
+                view.Animate(show);
             }
             catch (Exception error)
             {

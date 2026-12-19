@@ -12,16 +12,21 @@ namespace Devour.VRMAvatarMod;
 internal sealed class Session : IDisposable
 {
     private readonly Appearance appearance;
+    internal MonsterViews Monsters { get; } = new();
+    public void DrawMonsterNotice() => Monsters.DrawNotice();
     private readonly RemotePlayers remotes = new();
     private Task<Catalog> scan;
     private Task<Model> load;
     private ModelAssets assets;
     public ModelAssets Current => assets;
     private AvatarView view;
-    private CharacterLoader player;
+    private CharacterLoader player, matchPlayer;
     private Camera camera;
     private ThirdPerson thirdPerson;
     private bool lobby;
+    private bool wasEmoting;
+    private bool IsEmoting => !lobby && player && player.isActiveAndEnabled &&
+        player.behaviour && player.behaviour.emoteStateActive;
     private float nextCheck;
     private string lastError;
     public Catalog Catalog { get; private set; } = new();
@@ -42,7 +47,6 @@ internal sealed class Session : IDisposable
         IsError = error;
 
         if (error) Plugin.Logger.LogWarning(text);
-        else Plugin.Logger.LogInfo(text);
     }
 
     public void Refresh()
@@ -144,13 +148,15 @@ internal sealed class Session : IDisposable
             appearance.Dispose();
             Plugin.Logger.LogError(error);
         }
-        remotes.Tick(SteamRoom.Current, Catalog, Active, player);
-        if (assets == null) return;
-        if (Time.unscaledTime >= nextCheck)
+        // A player wearing the stock outfit still needs a local identity for co-op.
+        if (Time.unscaledTime >= nextCheck &&
+            (assets != null || (Photon.Bolt.BoltNetwork.IsRunning && !Photon.Bolt.BoltNetwork.IsSinglePlayer)))
         {
             nextCheck = Time.unscaledTime + .5f;
             FindPlayer();
         }
+        remotes.Tick(Catalog, Active, lobby || !matchPlayer ? player : matchPlayer);
+        Monsters.Update(Catalog, remotes.Monsters);
         if (!lobby && camera && view != null && Input.GetKeyDown(KeyCode.F5))
         {
             if (thirdPerson == null)
@@ -162,7 +168,6 @@ internal sealed class Session : IDisposable
             {
                 thirdPerson.Dispose();
                 thirdPerson = null;
-                view.Hide();
                 Message("已切回第一人称。");
             }
         }
@@ -174,22 +179,37 @@ internal sealed class Session : IDisposable
     private void FindPlayer()
     {
         var menu = Object.FindObjectOfType<SurvivalLobbyController>();
+        bool wasLobby = lobby;
         lobby = menu && menu.m_SurvivalPlayer;
-        camera = lobby ? null : Camera.main;
-        var controller = camera && !camera.stereoEnabled ? camera.GetComponent<CameraController>() : null;
-        var local = lobby ? menu.m_SurvivalPlayer : controller && controller.isActiveAndEnabled ? controller.Character : null;
-        var current = local ? local.GetComponent<CharacterLoader>() : null;
+        if (wasLobby != lobby)
+        {
+            matchPlayer = null;
+            SceneBodies.Clear();
+        }
+        // An emote camera may have no gameplay controller. Keep the previously
+        // identified character and gameplay camera until the emote releases them.
+        var current = player;
+        if (!IsEmoting)
+        {
+            camera = lobby ? null : Camera.main;
+            var controller = camera && !camera.stereoEnabled ? camera.GetComponent<CameraController>() : null;
+            var local = lobby ? menu.m_SurvivalPlayer : controller && controller.isActiveAndEnabled ? controller.Character : null;
+            current = local ? local.GetComponent<CharacterLoader>() : null;
+        }
         if (player != current)
         {
             player = current;
             lastError = null;
-            if (player) Plugin.Logger.LogInfo($"Local character acquired. Lobby={lobby}, object={player.name}.");
         }
         if (!player || lobby)
         {
             thirdPerson?.Dispose();
             thirdPerson = null;
         }
+        // A cinematic can detach the gameplay camera without replacing the network player.
+        if (!lobby && player) matchPlayer = player;
+        if (matchPlayer) SceneBodies.Remember(matchPlayer, Catalog.Find(Active));
+        if (assets == null) return;
         if (!assets.IsUsable)
         {
             var entry = Catalog.Find(Active);
@@ -221,20 +241,31 @@ internal sealed class Session : IDisposable
 
     public void Animate()
     {
+        Monsters.Animate();
+        SceneBodies.Animate();
         remotes.Animate();
         appearance.Animate();
         try
         {
-            bool inGame = !lobby && thirdPerson != null && camera && camera.isActiveAndEnabled && player;
-            thirdPerson?.Prepare(inGame ? camera : null, player ? player.transform : null, view);
-            assets?.SetNightFill(inGame);
-            view?.Animate(lobby || inGame);
+            bool emote = IsEmoting;
+            bool f5 = thirdPerson != null;
+            var mode = LocalView.Select(lobby, player, emote, f5, camera && camera.isActiveAndEnabled);
+            thirdPerson?.Prepare(mode.OffsetCamera ? camera : null, player ? player.transform : null, view);
+            assets?.SetNightFill(!lobby && mode.Show);
+            view?.Animate(mode.Show);
+            if (emote != wasEmoting)
+            {
+                wasEmoting = emote;
+                if (!emote) nextCheck = 0;
+            }
         }
         catch (Exception error) { BindingError(error); }
     }
 
     public void Dispose()
     {
+        SceneBodies.Clear();
+        Monsters.Dispose();
         remotes.Dispose();
         appearance.Dispose();
         Release();

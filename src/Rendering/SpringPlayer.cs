@@ -52,7 +52,6 @@ internal sealed class SpringPlayer
                 Length = delta.magnitude
             };
         }
-        Plugin.Logger.LogInfo($"VRM SpringBone: {rig.Chains} chains, {states.Length} segments, {obstacles.Length} colliders");
     }
 
     public void Animate(Vector3 hip, float seconds, bool firstFrame)

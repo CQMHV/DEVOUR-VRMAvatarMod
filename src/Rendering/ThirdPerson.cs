@@ -15,7 +15,6 @@ internal sealed class ThirdPerson : IDisposable
     private Transform owner;
     private AvatarView view;
     private Vector3 saved;
-    private bool reported;
 
     public ThirdPerson()
     {
@@ -66,11 +65,6 @@ internal sealed class ThirdPerson : IDisposable
             saved = t.position;
             rendering = camera;
             t.position = saved + direction * length;
-            if (!reported)
-            {
-                Plugin.Logger.LogInfo($"Third-person camera active, distance={length:F2}, mask={camera.cullingMask:X}.");
-                reported = true;
-            }
         }
         catch (Exception error)
         {

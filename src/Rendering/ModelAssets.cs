@@ -13,6 +13,14 @@ internal sealed class ModelAssets : IDisposable
     private readonly List<Object> owned = new();
     private readonly List<(Material Material, Color Fill)> fills = new();
     private bool lit;
+    private readonly List<(Material Material, int Original)> depthCandidates = new();
+
+    private void ApplyDepthFix(object sender, EventArgs args)
+    {
+        bool enabled = Plugin.DepthFix.Value;
+        foreach (var (mat, original) in depthCandidates)
+            if (mat) mat.renderQueue = Finish.DepthQueue(enabled, original);
+    }
 
     public void SetNightFill(bool enabled)
     {
@@ -36,8 +44,30 @@ internal sealed class ModelAssets : IDisposable
         Springs = data.Springs;
         try
         {
-            var textures = data.Maps.Select(map => Own(MakeTexture(map))).ToArray();
-            var materials = data.Materials.Select(m => MakeMaterial(m, textures)).ToArray();
+            var inspect = data.Materials.Where(m => m.SampleDepthCoverage).Select(m => m.Texture).ToHashSet();
+            var solid = new HashSet<int>();
+            var textures = new Texture2D[data.Maps.Length];
+            for (int i = 0; i < textures.Length; i++)
+            {
+                bool sample = inspect.Contains(i);
+                var texture = textures[i] = Own(Decode(data.Maps[i], sample));
+                if (!sample) continue;
+                if (Finish.MostlyOpaque(texture.width, texture.height, (x, y) => texture.GetPixel(x, y).a))
+                    solid.Add(i);
+                texture.Apply(false, true);
+            }
+            var materials = data.Materials.Select(m =>
+            {
+                var mat = MakeMaterial(m, textures);
+                if (m.SampleDepthCoverage && solid.Contains(m.Texture))
+                    depthCandidates.Add((mat, mat.renderQueue));
+                return mat;
+            }).ToArray();
+            if (depthCandidates.Count != 0)
+            {
+                ApplyDepthFix(null, EventArgs.Empty);
+                Plugin.DepthFix.SettingChanged += ApplyDepthFix;
+            }
             foreach (var group in data.Groups)
             {
                 var mesh = MakeMesh(group, data.Materials);
@@ -75,14 +105,16 @@ internal sealed class ModelAssets : IDisposable
         }
     }
 
-    public static Texture2D MakeTexture(Map map)
+    public static Texture2D MakeTexture(Map map) => Decode(map, false);
+
+    private static Texture2D Decode(Map map, bool sample)
     {
         if (map.Width > SystemInfo.maxTextureSize || map.Height > SystemInfo.maxTextureSize)
             throw new InvalidDataException("Texture exceeds this GPU's maximum size");
         var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
         try
         {
-            if (!ImageConversion.LoadImage(texture, map.Encoded, true) ||
+            if (!ImageConversion.LoadImage(texture, map.Encoded, !sample) ||
                 texture.width != map.Width || texture.height != map.Height)
                 throw new InvalidDataException("Unable to decode VRM texture");
             return texture;
@@ -255,6 +287,11 @@ internal sealed class ModelAssets : IDisposable
 
     public void Dispose()
     {
+        if (depthCandidates.Count != 0)
+        {
+            Plugin.DepthFix.SettingChanged -= ApplyDepthFix;
+            depthCandidates.Clear();
+        }
         for (int i = owned.Count - 1; i >= 0; --i)
         {
             var asset = owned[i];

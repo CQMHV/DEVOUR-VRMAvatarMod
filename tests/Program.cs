@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Devour.VRMAvatarMod;
 using Devour.VRMAvatarMod.Models;
+using Devour.VRMAvatarMod.Rendering;
 using Devour.VRMAvatarMod.Vrm;
 
 var directory = Path.Combine(Path.GetTempPath(), "Devour.VRMAvatarMod.Tests-" + Guid.NewGuid().ToString("N"));
@@ -21,6 +22,54 @@ void Reject(Action action, string name)
 
 try
 {
+    foreach (bool f5 in new[] { false, true })
+    {
+        var normal = new LocalView(f5, f5);
+        Require(LocalView.Select(false, true, false, f5, true) == normal, "normal camera");
+        foreach (bool camera in new[] { false, true })
+            Require(LocalView.Select(false, true, true, f5, camera) == new LocalView(true, false),
+                "stock emote owns camera and displays avatar");
+        Require(LocalView.Select(false, true, false, f5, true) == normal, "return from emote");
+        Require(LocalView.Select(false, true, false, !f5, true) == new LocalView(!f5, !f5), "F5 changed during emote");
+        Require(LocalView.Select(false, false, true, f5, true) == default, "lost character");
+        Require(LocalView.Select(false, true, false, f5, false) == default, "inactive gameplay camera");
+        Require(LocalView.Select(true, true, false, f5, false) == new LocalView(true, false), "lobby unchanged");
+    }
+    (nint State, int Connection)[] players = [(11, 0), (12, 7), (13, 8)];
+    Require(BodyIdentity.Match(players, 12, 7) == 1, "scene exact state");
+    Require(BodyIdentity.Match(players, 22, 8) == 2, "scene recreated state");
+    Require(BodyIdentity.Match(players, 21, 0) == 0, "host scene state");
+    Require(BodyIdentity.Match(players, 24, 9) == -1, "unknown player");
+    Require(BodyIdentity.Match([(1, 7), (2, 7)], 4, 7) == -1, "ambiguous scene ownership");
+    Require(BodyIdentity.Match([(1, 7), (2, 7)], 2, 7) == 1, "state disambiguates outfit");
+    Require(BodyIdentity.Match([], 0, -1) == -1, "no scene participants");
+    Require(Finish.DepthQueue(true, 2501) == 2500, "depth fix on");
+    Require(Finish.DepthQueue(false, 2501) == 2501, "depth fix off restores blend queue");
+    Require(new[] { true, false, true, false }.Select(on => Finish.DepthQueue(on, 2501))
+        .SequenceEqual(new[] { 2500, 2501, 2500, 2501 }), "toggle uses immutable original");
+    Require(new[] { 2000, 2450, 2500, 2502, 3000 }.All(q => Finish.DepthQueue(true, q) == q &&
+        Finish.DepthQueue(false, q) == q), "unrelated queues untouched");
+    var hair = new Finish { Texture = 0, Color = [1,1,1,1], Mode = SurfaceMode.Transparent, TransparentWithZWrite = true };
+    Require(hair.SampleDepthCoverage, "depth-writing blend eligible");
+    hair.RenderQueueOffset = 1;
+    Require(!hair.SampleDepthCoverage, "ordered transparent layers keep their queue");
+    hair.RenderQueueOffset = 0;
+    hair.Mode = SurfaceMode.Opaque;
+    Require(!hair.SampleDepthCoverage, "opaque accessories unchanged");
+    hair.Mode = SurfaceMode.Cutout;
+    Require(!hair.SampleDepthCoverage, "existing cutouts unchanged");
+    hair.Mode = SurfaceMode.Transparent;
+    hair.TransparentWithZWrite = false;
+    Require(!hair.SampleDepthCoverage, "non-depth blend unchanged");
+    hair.TransparentWithZWrite = true;
+    hair.Color[3] = .4f;
+    Require(!hair.SampleDepthCoverage, "tinted transparency unchanged");
+    Require(!Finish.MostlyOpaque(16,16,(x,y) => x < 12 ? .2f : 1), "face overlay excluded");
+    Require(Finish.MostlyOpaque(10,1,(x,y) => x > 0 ? 1 : 0), "cutout boundary");
+    Require(!Finish.MostlyOpaque(10,1,(x,y) => x > 1 ? 1 : 0), "below coverage boundary");
+    int samples = 0;
+    Require(Finish.MostlyOpaque(4095, 1025, (x,y) => { samples++; return x < 4095 && y < 1025 ? 1 : 0; })
+        && samples == 256, "bounded alpha sampling");
     const string modelId = "studio.test";
     TestFixture(VrmFixture.Create());
     var section = new Section { Triangles = [0, 1, 2, 1, 3, 2] };

@@ -1,74 +1,199 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+using Devour.VRMAvatarMod;
 using Devour.VRMAvatarMod.Models;
 using Devour.VRMAvatarMod.Multiplayer;
 
 internal static class SyncTests
 {
-    private sealed class Client(ulong user, Dictionary<ulong, string> data) : IRoom
-    {
-        public ulong Lobby { get; set; } = 10;
-        public ulong Self => user;
-        public IReadOnlyList<ulong> Members { get; set; } = [1, 2];
-        public int Writes;
-        public string Read(ulong member) => data.GetValueOrDefault(member);
-        public void Publish(string model) { Writes++; data[user] = model; }
-    }
-
     public static void Run(Catalog catalog, Action<bool, string> check)
     {
         const string id = "studio.test";
-        var data = new Dictionary<ulong, string>();
-        var a = new Client(1, data);
-        var b = new Client(2, data);
-        var host = new RoomSync();
-        var guest = new RoomSync();
-        host.Poll(a, id, 0);
-        guest.Poll(b, "", 0);
-        check(guest.Resolve(1, catalog)?.ModelId == id, "guest sees host without wearing a model");
-        check(guest.Resolve(1, new Catalog()) == null, "missing file remains original");
-        guest.Poll(b, id, 1);
-        host.Poll(a, id, 1);
-        check(host.Resolve(2, catalog)?.ModelId == id && host.Resolve(1, catalog) == null, "guest visible, self excluded");
-        var targets = new Dictionary<ulong, string>();
-        host.Map(targets, "1", 0, 0, "self");
-        host.Map(targets, "3", 1, 1, "outsider");
-        host.Map(targets, "2", 1, 2, "stale connection");
-        host.Map(targets, " 2", 1, 1, "invalid");
-        check(targets.Count == 0, "ignore local, outsider, stale and malformed identities");
-        host.Map(targets, "2", 1, 1, "remote");
-        check(targets[2] == "remote", "map member to character");
-        host.Map(targets, "2", 1, 1, "ambiguous");
-        check(targets[2] == null, "ambiguous character excluded");
-        check(a.Writes == 1 && b.Writes == 1, "no duplicate sends");
-        guest.Poll(b, "", 2);
-        host.Poll(a, id, 2);
-        check(host.Resolve(2, catalog) == null && data[2] == "", "unequip propagates");
-        foreach (string input in new[] { "../file.vrm", "https://example.com", "a." + new string('b', 95), "A.B", "a..b" })
+        var nonce = Guid.NewGuid();
+        var beacon = AvatarProtocol.Beacon(5, "room", nonce);
+        var host = new AvatarProtocol(true, nonce);
+        var packets = new List<(nint To, byte[] Data)>();
+        void Send(nint to, byte[] data) => packets.Add((to, data));
+        var connected = new HashSet<nint> { 11, 22, 33 };
+        // 11 and 22 are modded clients. 33 is an unmodified client.
+        var actors = new Dictionary<ulong, nint> { [101] = 0, [102] = 11, [103] = 22, [104] = 33 };
+        void Relay(float now, string choice = id)
         {
-            data[2] = input;
-            host.Poll(a, id, 3);
-            check(host.Resolve(2, catalog) == null, "ignore invalid member data");
+            packets.Clear();
+            host.HostTick(connected, actors, choice, default, now, Send);
+            check(packets.All(p => p.To != 33), "no Bolt payload to stock client");
         }
-        data[2] = id;
-        host.Poll(a, id, 4);
-        a.Members = [1];
-        host.Poll(a, id, 5);
-        check(host.Resolve(2, catalog) == null, "departed guest removed");
-        a.Members = [2];
-        check(!host.Poll(a, id, 6) && a.Writes == 1, "never write outside membership");
-        a.Members = [1, 2];
-        a.Lobby++;
-        data.Clear();
-        host.Poll(a, id, 7);
-        check(a.Writes == 2 && host.Resolve(2, catalog) == null, "new lobby resets state");
-        data.Clear();
-        host.Poll(a, id, 8);
-        check(a.Writes == 2, "delayed echo throttled");
-        host.Poll(a, id, 12);
-        check(a.Writes == 3, "dropped update retried");
-        data.Clear();
-        host.Poll(a, "", 13);
-        check(a.Writes == 4 && data[1] == "", "unequip supersedes pending write");
-        check(!guest.Poll(null, id, 14) && guest.Resolve(1, catalog) == null, "disconnect clears model");
+        foreach (var marker in new[] { null, "", "1", beacon + "x", beacon[..^1],
+            AvatarProtocol.Beacon(6, "room", nonce), AvatarProtocol.Beacon(5, "other", nonce),
+            AvatarProtocol.Beacon(5, "room", Guid.Empty), "9" + beacon[1..] })
+            check(AvatarProtocol.Connect(null, marker, 5, "room", 80, id, 0, Send) == null &&
+                packets.Count == 0, "unconfirmed host receives no probes");
+        check(AvatarProtocol.TryBeacon(beacon, 5, "room", out var token) && token == nonce, "matching channel and room");
+        // Reproduce a subscribed client with no Controller, then an empty scene.
+        var room = new AvatarProtocol(true, nonce);
+        var guest = new AvatarProtocol(false, nonce);
+        guest.ClientTick(80, id, 1, Send);
+        check(room.Receive(11, packets.Single().Data, 1, 7), "announcement before spawn");
+        var live = room.Subscribers().ToDictionary(x => x.ConnectionId, x => x.Peer);
+        check(live.Count == 1 && live[7] == 11, "subscription keeps actual sender");
+        var scene = new Dictionary<ulong, nint> { [101] = 0 };
+        void Step(float now)
+        {
+            packets.Clear();
+            room.HostTick(live.Values.ToHashSet(), scene, "host.model", default, now, Send);
+            check(packets.Count == 1 && packets[0].To == 11 && guest.Receive(80, packets[0].Data, now),
+                "only active subscriber receives roster");
+        }
+        Step(1);
+        check(guest.Model(101) == "host.model" && room.MemberCount == 1, "no entity still gets host");
+        scene[102] = AvatarProtocol.ResolvePeer(false, 11, 0, live);
+        Step(2);
+        check(room.Model(102) == id && guest.Model(102) == id, "client source without controller");
+        scene.Clear();
+        Step(3);
+        check(room.MemberCount == 1 && guest.ModelCount == 0, "scene unload retains subscription");
+        scene[202] = AvatarProtocol.ResolvePeer(true, 0, 7, live);
+        Step(4);
+        check(room.Model(202) == id && guest.Model(102) == null, "host-owned player uses game connection");
+        scene[203] = 11;
+        Step(5);
+        check(room.ModelCount == 0, "two overlapping entities cannot wear one subscription");
+        check(AvatarProtocol.ResolvePeer(false, 33, 7, live) == 0 &&
+            AvatarProtocol.ResolvePeer(false, 0, 7, live) == 0, "client state cannot claim another connection");
+        check(AvatarProtocol.ResolvePeer(true, 0, -1, live) == 0 &&
+            AvatarProtocol.ResolvePeer(true, 0, 9, live) == 0, "unknown owner excluded");
+        packets.Clear();
+        var mine = new MonsterOutfits("mine.boss", "mine.demon");
+        var theirs = new MonsterOutfits("host.boss", "host.demon");
+        var policy = new MonsterPolicy();
+        policy.Toggle();
+        check(!policy.Personal && policy.Choose(mine, theirs) == mine, "host selects local monsters");
+        policy.Observe(80, false, true);
+        check(policy.Choose(mine, theirs) == theirs, "guest follows host");
+        policy.Toggle();
+        policy.Observe(80, false, false);
+        policy.Observe(80, true, false);
+        check(policy.Choose(mine, theirs) == mine, "personal choice survives scene load");
+        policy.Toggle();
+        check(policy.Choose(mine, theirs) == theirs, "resume host");
+        policy.Toggle();
+        policy.Observe(80, false, true);
+        check(!policy.Personal, "back to lobby resets selection");
+        policy.Toggle();
+        policy.Observe(81, false, true);
+        check(!policy.Personal, "new server resets override");
+        check(policy.Choose(mine, default) == default, "missing roster means stock");
+        policy.Toggle();
+        check(policy.Choose(default, theirs) == default, "personal stock overrides both");
+        var large = "m." + new string('x', 94);
+        var serverRoom = new AvatarProtocol(true, nonce);
+        var clientRoom = new AvatarProtocol(false, nonce);
+        clientRoom.ClientTick(80, large, 1, Send);
+        var registration = packets.Single().Data;
+        foreach (nint peer in new nint[] { 11, 22, 33 })
+            check(serverRoom.Receive(peer, registration, 1), "register max length model");
+        packets.Clear();
+        serverRoom.HostTick(connected, actors, large, new(large, large), 1, Send);
+        var full = packets[0].Data;
+        check(full.Length == AvatarProtocol.MaxBytes && clientRoom.Receive(80, full, 1), "max roster with two monsters");
+        check(clientRoom.Monsters == new MonsterOutfits(large, large) && clientRoom.ModelCount == 4, "complete roster");
+        packets.Clear();
+        serverRoom.HostTick(connected, actors, large, theirs, 2, Send);
+        var change = packets[0].Data;
+        check(!clientRoom.Receive(81, change, 2) && !serverRoom.Receive(11, change, 2), "only host selects monsters");
+        check(!clientRoom.Receive(80, change[..^1], 2) && clientRoom.Monsters.Boss == large, "atomic monster selection");
+        check(clientRoom.Receive(80, change, 2) && clientRoom.Monsters == theirs, "monster-only update sent immediately");
+        packets.Clear();
+        serverRoom.HostTick(connected, actors, large, new("", id), 3, Send);
+        check(clientRoom.Receive(80, packets[0].Data, 3) && clientRoom.Monsters == new MonsterOutfits("", id), "independent clear");
+        clientRoom.ClientTick(80, large, 17, Send);
+        check(clientRoom.Monsters == default, "timeout clears monsters");
+        packets.Clear();
+        var initial = AvatarProtocol.Connect(null, beacon, 5, "room", 80, id, 0, Send);
+        check(initial != null && packets.Count == 1, "supported server gets one opt-in");
+        packets.Clear();
+        check(AvatarProtocol.Connect(initial, null, 5, "room", 80, id, 10, Send) == null &&
+            packets.Count == 0, "vanished beacon blocks heartbeat");
+        check(AvatarProtocol.Connect(initial, beacon, 5, "new-room", 80, id, 11, Send) == null &&
+            packets.Count == 0, "cached property from prior room ignored");
+        check(AvatarProtocol.Connect(initial, beacon, 6, "room", 80, id, 12, Send) == null &&
+            packets.Count == 0, "channel mismatch blocks active connection");
+        var a = new AvatarProtocol(false, token);
+        var b = new AvatarProtocol(false, token);
+        Relay(0);
+        check(packets.Count == 0, "no probes to unknown peers");
+        a.ClientTick(0, id, 0, Send);
+        check(packets.Count == 0, "no server connection");
+        a.ClientTick(80, "", 1, Send);
+        var hello = packets.Single();
+        check(hello.To == 80 && host.Receive(11, hello.Data, 1), "original guest opts in");
+        check(host.MemberCount == 1, "guest accepted");
+        check(!host.Receive(11, hello.Data, 1), "reject replay");
+        check(host.MemberCount == 1, "replay cannot add a peer");
+        var otherRoom = new AvatarProtocol(true, Guid.NewGuid());
+        check(!otherRoom.Receive(11, hello.Data, 1) && otherRoom.MemberCount == 0, "wrong room stays empty");
+        Relay(1);
+        var first = packets.Single();
+        check(first.To == 11 && a.Receive(80, first.Data, 1), "only subscribed client receives host");
+        check(a.ModelCount == 1, "roster size");
+        check(a.Model(101) == id && catalog.Find(a.Model(101)) != null, "stock outfit can see host");
+        check(new Catalog().Find(a.Model(101)) == null, "missing model stays original");
+        check(!a.Receive(81, first.Data, 1) && !host.Receive(22, first.Data, 1), "direction and peer validation");
+        Relay(2);
+        a.ClientTick(80, "", 2, Send);
+        check(packets.Count == 0, "throttle unchanged state");
+        b.ClientTick(90, "studio.second", 2, Send);
+        byte[] second = packets.Single().Data;
+        check(host.Receive(22, second, 2), "late join");
+        Relay(2);
+        check(packets.Count == 2 && host.Model(103) == "studio.second", "host binds to actual sender");
+        check(a.Receive(80, packets.Single(x => x.To == 11).Data, 2) && a.Model(103) == "studio.second", "relay guest to guest");
+        check(b.Receive(90, packets.Single(x => x.To == 22).Data, 2) && b.Model(101) == id, "late join receives full state");
+        packets.Clear();
+        a.ClientTick(80, id, 3, Send);
+        var wear = packets.Single().Data;
+        check(host.Receive(11, wear, 3), "switch avatar");
+        Relay(3);
+        check(host.Model(101) == id && host.Model(102) == id && host.Model(104) == null, "same model, independent entities");
+        packets.Clear();
+        a.ClientTick(80, "", 4, Send);
+        check(host.Receive(11, packets.Single().Data, 4) && !host.Receive(11, wear, 4), "unequip wins over old packet");
+        Relay(4, "");
+        var clear = packets.Single(x => x.To == 22).Data;
+        check(b.Receive(90, clear, 4) && b.Model(102) == null && b.Model(101) == null, "atomic clear");
+        check(!b.Receive(90, first.Data, 4) && b.Model(101) == null, "out-of-order snapshot");
+        check(!new AvatarProtocol(true, Guid.NewGuid()).Receive(11, wear, 1), "other session");
+        var invalid = (byte[])wear.Clone();
+        invalid[^1] = (byte)'/';
+        check(!host.Receive(33, invalid, 5) && !host.Receive(33, [.. wear, 1], 5), "malformed ID and trailing data");
+        check(!host.Receive(33, new byte[AvatarProtocol.MaxBytes + 1], 5) && !host.Receive(33, null, 5), "oversize and null");
+        check(Enumerable.Range(0, wear.Length).All(n => !host.Receive(33, wear[..n], 5)), "every truncated announcement");
+        check(Enumerable.Range(0, clear.Length).All(n => !a.Receive(80, clear[..n], 5)) &&
+            a.Model(101) == id, "truncation never partially applies");
+        host.Forget(22);
+        Relay(5);
+        check(host.Model(103) == null && packets.All(p => p.To == 11), "disconnect clears subscription and selection");
+        connected.Remove(11);
+        Relay(6);
+        connected.Add(11);
+        Relay(7);
+        check(packets.Count == 0, "connection reuse does not inherit consent");
+        packets.Clear();
+        var rejoined = new AvatarProtocol(false, token);
+        rejoined.ClientTick(91, id, 8, Send);
+        check(host.Receive(11, packets.Single().Data, 8), "fresh handshake after reconnect");
+        Relay(8);
+        check(packets.Count == 1, "rejoin is sent a snapshot");
+        Relay(12);
+        check(rejoined.Receive(91, packets.Single().Data, 12), "heartbeat repairs dropped snapshot");
+        actors.Remove(102);
+        actors[122] = 11;
+        Relay(13);
+        check(host.Model(122) == id && host.Model(102) == null, "new scene changes entity");
+        Relay(22);
+        check(packets.Count == 0 && host.Model(122) == null, "expired guest removed");
+        rejoined.ClientTick(91, id, 26, Send);
+        check(rejoined.Model(101) == null, "expired server cleared");
+        rejoined.Forget(91);
+        check(!rejoined.Receive(91, first.Data, 27), "disconnect rejects old server");
     }
 }

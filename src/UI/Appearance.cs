@@ -12,6 +12,30 @@ namespace Devour.VRMAvatarMod.UI;
 
 internal sealed partial class Appearance(Session session) : IDisposable
 {
+    private enum Target { Player, Boss, Demon }
+    private Target target;
+    private Button policyButton;
+    private Text policyLabel, targetLabel, depthLabel;
+    private string ActiveId => target switch
+    {
+        Target.Boss => Plugin.Boss.Value,
+        Target.Demon => Plugin.Demon.Value,
+        _ => session.Active
+    };
+
+    private void CycleTarget()
+    {
+        target = target switch { Target.Player => Target.Boss, Target.Boss => Target.Demon, _ => Target.Player };
+        Choose(catalog.Find(ActiveId) ?? catalog.Models.FirstOrDefault());
+    }
+
+    private void SetMonster(string id)
+    {
+        if (target == Target.Boss) Plugin.Boss.Value = id;
+        else if (target == Target.Demon) Plugin.Demon.Value = id;
+        dirty = true;
+    }
+
     private Menu menu;
     private Button tab, equip, clear, refresh;
     private Text tabLabel, title, author, status, equipLabel;
@@ -88,19 +112,26 @@ internal sealed partial class Appearance(Session session) : IDisposable
             catch (Exception ex) { Fail(ex); }
         }
 
-        bool worn = selected != null && session.Active == selected.ModelId;
-        equip.interactable = !worn && !session.Busy && preview != null && trial != null;
-        clear.interactable = !session.Busy && session.Active.Length > 0;
+        depthLabel.text = Plugin.DepthFix.Value ? "深度修复 · 开" : "深度修复 · 关";
+        bool monster = target != Target.Player;
+        targetLabel.text = target switch { Target.Boss => "对象 · 主怪 >", Target.Demon => "对象 · 小怪 >", _ => "对象 · 玩家 >" };
+        policyButton.gameObject.SetActive(session.Monsters.Guest);
+        policyLabel.text = session.Monsters.Personal ? "本局用我的" : "跟随房主";
+        bool worn = selected != null && ActiveId == selected.ModelId;
+        equip.interactable = !worn && !session.Busy && preview != null && (monster || trial != null);
+        clear.interactable = !session.Busy && !string.IsNullOrEmpty(ActiveId);
         refresh.interactable = !session.Busy && pending == null;
-        equipLabel.text = worn ? "已穿戴" : "穿戴";
-        status.text = error ?? (session.Busy ? session.Status : pending != null ? "正在加载…" : summary);
-        if (!dirty && lastActive == session.Active) return;
+        equipLabel.text = monster ? (worn ? "已设置" : "设置") : (worn ? "已穿戴" : "穿戴");
+        string hint = !monster ? summary : session.Monsters.Guest && !session.Monsters.Personal
+            ? "保存个人设置 · F6 本局改用我的" : "仅替换人形怪物 · 使用玩家骨架预览";
+        status.text = error ?? (session.Busy ? session.Status : pending != null ? "正在加载…" : hint);
+        if (!dirty && lastActive == ActiveId) return;
         dirty = false;
-        lastActive = session.Active;
+        lastActive = ActiveId;
         foreach (var (item, border, check) in cards)
         {
             if (border.activeSelf != (item == selected)) border.SetActive(item == selected);
-            bool active = item.ModelId == session.Active;
+            bool active = item.ModelId == ActiveId;
             if (check.activeSelf != active) check.SetActive(active);
         }
     }
@@ -132,6 +163,7 @@ internal sealed partial class Appearance(Session session) : IDisposable
         var scroll = menu.outfitViewScrollRect;
         original = scroll.content;
         savedScroll = scroll.verticalNormalizedPosition;
+        target = Target.Player;
         open = true;
         original.gameObject.SetActive(false);
         scroll.StopMovement();
@@ -143,7 +175,6 @@ internal sealed partial class Appearance(Session session) : IDisposable
         footer.gameObject.SetActive(true);
         MarkTab(true);
         Populate();
-        Plugin.Logger.LogInfo("Appearance / VRM opened.");
     }
 
     private float savedScroll;
@@ -179,7 +210,7 @@ internal sealed partial class Appearance(Session session) : IDisposable
             $"本地模型  {catalog.Models.Count}     异常  {catalog.Issues.Count}";
         foreach (var entry in catalog.Models) Card(entry);
         grid.anchoredPosition = Vector2.zero;
-        Choose(catalog.Find(session.Active) ?? catalog.Models.FirstOrDefault());
+        Choose(catalog.Find(ActiveId) ?? catalog.Models.FirstOrDefault());
     }
 
     private void Choose(Entry item)
@@ -219,14 +250,19 @@ internal sealed partial class Appearance(Session session) : IDisposable
             var skins = rig.GetComponentsInChildren<SkinnedMeshRenderer>();
             if (skins.Length == 0) return;
             preview = new AvatarView(rig, skins, model);
-            Plugin.Logger.LogInfo($"Appearance preview: {selected.Info.Name}");
         }
         preview.Animate(true);
     }
 
     private void Equip()
     {
-        if (trial == null || preview == null || session.Busy) return;
+        if (preview == null || session.Busy || selected == null) return;
+        if (target != Target.Player)
+        {
+            SetMonster(selected.ModelId);
+            return;
+        }
+        if (trial == null) return;
         var transfer = trial;
         trial = null;
         session.Wear(selected.Info, transfer);

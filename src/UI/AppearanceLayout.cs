@@ -91,7 +91,13 @@ internal sealed partial class Appearance
         var stock = menu.outfitTitle.transform.parent.GetComponent<RectTransform>();
         details = Element(stock.parent, "VRM Details", 30, 15, 300, 85);
         details.gameObject.SetActive(false);
-        title = Label(details, "", 0, 0, 255, 35, 23);
+        title = Label(details, "", 0, 0, 151, 35, 23);
+        var slotRect = Element(details, "Target", 157, 3, 83, 25);
+        Control(slotRect, menu.outfitButton, CycleTarget);
+        targetLabel = Label(slotRect, "", 0, 0, 83, 25, 11, TextAnchor.MiddleCenter);
+        var policyRect = Element(details, "Monster policy", 157, 35, 83, 24);
+        policyButton = Control(policyRect, menu.outfitButton, session.Monsters.Toggle);
+        policyLabel = Label(policyRect, "", 0, 0, 83, 24, 10, TextAnchor.MiddleCenter);
         title.color = menu.outfitCharacterNameLabel.color;
         author = Label(details, "", 0, 35, 155, 24, 14);
         status = Label(details, "", 0, 62, 240, 20, 11);
@@ -99,19 +105,24 @@ internal sealed partial class Appearance
         footer.gameObject.SetActive(false);
         footer.anchorMin = footer.anchorMax = footer.pivot = Vector2.zero;
         footer.anchoredPosition = new Vector2(0, -10);
-        equip = ActionButton("穿戴", 0, 76, Equip);
+        equip = ActionButton("穿戴", 0, 46, Equip);
         equipLabel = equip.GetComponentInChildren<Text>(true);
-        clear = ActionButton("恢复原版", 81, 83, () =>
+        clear = ActionButton("恢复原版", 50, 61, () =>
         {
-            session.Clear();
+            if (target == Target.Player) session.Clear();
+            else SetMonster("");
             Choose(null);
         });
-        refresh = ActionButton("刷新", 169, 70, () =>
+        refresh = ActionButton("刷新", 115, 40, () =>
         {
             Choose(null);
             session.Refresh();
         });
-        Plugin.Logger.LogInfo("Native appearance tab mounted.");
+        var depth = ActionButton("深度修复", 159, 80, () =>
+        {
+            Plugin.DepthFix.Value = !Plugin.DepthFix.Value;
+        });
+        depthLabel = depth.GetComponentInChildren<Text>(true);
     }
 
     private void MarkTab(bool active)
