@@ -22,6 +22,7 @@ void Reject(Action action, string name)
 
 try
 {
+    EmoteFillTests.Run(Require);
     Require(MouthMotion.Level(false, false, 1) == 0 && MouthMotion.Level(true, true, 1) == 0,
         "no speech when silent or muted");
     Require(MouthMotion.Level(true, false, float.NaN) == 0 && MouthMotion.Level(true, false, .002f) == 0,

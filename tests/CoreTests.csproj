@@ -5,6 +5,7 @@
     </PropertyGroup>
     <ItemGroup>
         <Compile Include="../src/Rendering/MonsterDissolve.cs" />
+        <Compile Include="../src/Rendering/EmoteFill.cs;../src/Rendering/ThirdPerson.cs" />
         <Compile Include="../src/Multiplayer/RemotePlayers.cs;../src/Rendering/SceneBodies.cs;../src/Rendering/MonsterViews.cs;../src/Rendering/BindingRetry.cs" />
         <Compile Include="../src/Rendering/MouthMotion.cs;../src/Rendering/VowelSpectrum.cs;../src/Rendering/MonsterSceneRole.cs" />
         <Compile Include="../src/Multiplayer/AvatarProtocol.cs;../src/ModInfo.cs;../src/MonsterOutfits.cs;../src/Rendering/BodyIdentity.cs;../src/Rendering/LocalView.cs;../src/Models/*.cs;../src/Vrm/*.cs" />

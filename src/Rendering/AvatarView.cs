@@ -24,6 +24,8 @@ internal sealed class AvatarView : IDisposable
     private readonly FacePlayer face = new();
     private readonly MonsterDissolve dissolve;
     private bool visible, disposed;
+    private readonly int layer;
+    public int AvatarLayer => visible && anchor ? layer : -1;
 
     public bool Matches(CharacterLoader player) =>
         loader && player == loader && loader.hasLoadedOutfit && outfit == loader.loadedOutfit &&
@@ -59,7 +61,8 @@ internal sealed class AvatarView : IDisposable
             // Build on a detached root so Unity never adds any game bones to the VRM avatar.
             var root = anchor.transform;
             if (monsterParts != null) dissolve = new MonsterDissolve(monsterParts);
-            var (nodes, target, height) = model.Instantiate(root, parts[0].gameObject.layer, face, dissolve);
+            layer = parts[0].gameObject.layer;
+            var (nodes, target, height) = model.Instantiate(root, layer, face, dissolve);
             dstHip = target[BoneSlot.Hips];
             var description = AvatarDefinition.Describe(root, nodes, model.Parts);
             targetAvatar = PoseHandle.Build(anchor, description);

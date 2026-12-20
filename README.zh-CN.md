@@ -54,7 +54,7 @@
 
 - 支持子目录、嵌入式 PNG/JPEG、标准人形骨骼、每顶点最多四个骨骼权重、VRM 眨眼预设和 SpringBone。模型原点应位于脚下，网格须包含法线。请使用有权使用的模型。
 - 直接放入的文件按内容识别，改名不影响选择。如果需要固定 ID，在独立模型子目录放一个 `avatar.json`，内容如 `{"id":"studio.avatar","model":"MyAvatar.vrm"}`。同一 ID 的多个文件会一起列入异常。模型缺失时恢复游戏显示，修复文件后点击「刷新」。
-- 选择存储于 `BepInEx/config/devour.vrmavatarmod.cfg`。关闭游戏后可调整 `NightFill` 控制第三人称模型暗部亮度，默认 0.08，范围 0 至 0.4，0 表示只使用场景照明。模组不修改地图光源。
+- 选择存储于 `BepInEx/config/devour.vrmavatarmod.cfg`。关闭游戏后可调整 `NightFill` 控制第三人称模型暗部亮度，默认 0.08，范围 0 至 0.4。开发版 F5 渲染角色时会借用原版表情灯，做动作时仍由游戏控制灯光和镜头。设为 0 后，F5 只使用场景照明。
 - 运行日志见 `BepInEx/LogOutput.log`，查找 `DEVOUR-VRMAvatarMod`。卸载时先退出游戏，移除 `BepInEx/plugins/Devour.VRMAvatarMod/Devour.VRMAvatarMod.dll`。无需移除整个 BepInEx 文件夹。模型和配置可保留。
 
 ## 原生 Humanoid 动画

@@ -11,6 +11,8 @@ internal sealed class ThirdPerson : IDisposable
 {
     private readonly Callback begin, end;
     private readonly Il2CppStructArray<RaycastHit> hits = new(24);
+    private readonly EmoteFill fill = new();
+    private Survival match;
     private Camera target, rendering;
     private Transform owner;
     private AvatarView view;
@@ -35,6 +37,7 @@ internal sealed class ThirdPerson : IDisposable
         target = camera;
         owner = player;
         view = avatar;
+        if (camera && !match) match = UnityEngine.Object.FindObjectOfType<Survival>();
     }
 
     private void Before(Camera camera)
@@ -42,6 +45,9 @@ internal sealed class ThirdPerson : IDisposable
         if (!target || camera != target || !owner || rendering || view == null) return;
         try
         {
+            var light = match ? match.m_EmoteLight : null;
+            // The game may start its emote between LateUpdate and pre-cull.
+            if (light && light.isActiveAndEnabled) return;
             var t = camera.transform;
             var direction = t.rotation * new Vector3(.64f, -.23f, -3.05f);
             float length = direction.magnitude;
@@ -57,7 +63,7 @@ internal sealed class ThirdPerson : IDisposable
                 if (!collider || collider.transform.IsChildOf(owner)) continue;
                 length = Mathf.Min(length, hit.distance - .06f);
             }
-            if (length < .55f)
+            if (length < EmoteFill.MinCameraDistance)
             {
                 view.Hide();
                 return;
@@ -65,6 +71,8 @@ internal sealed class ThirdPerson : IDisposable
             saved = t.position;
             rendering = camera;
             t.position = saved + direction * length;
+            if (Plugin.NightFill.Value > 0)
+                fill.Begin(light, t, view.AvatarLayer, saved, direction, length);
         }
         catch (Exception error)
         {
@@ -81,8 +89,10 @@ internal sealed class ThirdPerson : IDisposable
 
     private void Restore()
     {
-        if (rendering) rendering.transform.position = saved;
+        var camera = rendering;
         rendering = null;
+        try { fill.Restore(); }
+        finally { if (camera) camera.transform.position = saved; }
     }
 
     public void Dispose()

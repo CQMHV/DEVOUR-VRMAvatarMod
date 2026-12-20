@@ -6,6 +6,8 @@
 
 Wear a VRM 1.0 avatar in DEVOUR on Windows x64. Preview models in **Appearance → VRM**, equip one, and press **F5** during gameplay to switch between first and third person. Unity Humanoid drives the body, with automatic blinking and SpringBone motion.
 
+In development builds, F5 borrows the native emote light while rendering your avatar. The game controls the light and camera during emotes. Set `NightFill` to `0` in `BepInEx/config/devour.vrmavatarmod.cfg` for scene lighting alone in F5.
+
 ## Facial animation
 
 The mod estimates five vowel shapes (`aa`, `ih`, `ou`, `ee`, `oh`) from the spectrum of DEVOUR voice chat. Loudness controls how far the mouth opens. It analyzes the game's capture buffer for your avatar and each remote player's own playback for theirs. It does not open a separate microphone, save audio, send extra network messages or use Discord audio.

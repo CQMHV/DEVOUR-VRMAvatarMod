@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using Devour.VRMAvatarMod.Rendering;
+using Devour.VRMAvatarMod;
+using UnityEngine;
+
+namespace UnityEngine
+{
+    internal readonly record struct Vector3(float X, float Y, float Z)
+    {
+        public float magnitude => MathF.Sqrt(X * X + Y * Y + Z * Z);
+        public static Vector3 operator /(Vector3 a, float b) => a * (1f / b);
+        public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+        public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+        public static Vector3 operator *(Vector3 a, float b) => new(a.X * b, a.Y * b, a.Z * b);
+    }
+
+    internal sealed class Light : Behaviour
+    {
+        public Transform transform = new();
+        public float range = 2, intensity = 1;
+        public int cullingMask = -1;
+    }
+}
+
+internal static class EmoteFillTests
+{
+    public static void Run(Action<bool, string> check)
+    {
+        var fill = new EmoteFill();
+        var origin = new Vector3(3, 1.6f, 4);
+        var direction = new Vector3(0, 0, -1);
+        var camera = new Transform { position = origin + direction * 3.1f };
+        var initial = new Vector3(.1f, -.15f, .05f);
+        var light = new Light { cullingMask = 123, intensity = .8f };
+        light.transform.parent = camera;
+        light.transform.localPosition = initial;
+        light.gameObject.SetActive(false);
+        bool Restored() => light.transform.localPosition == initial && light.intensity == .8f &&
+            light.cullingMask == 123 && !light.gameObject.activeSelf && light.enabled;
+        void Begin(float length, int layer = 9) => fill.Begin(light, camera, layer, origin, direction, length);
+        Begin(3.1f);
+        check(light.isActiveAndEnabled && light.cullingMask == (1 << 9), "F5 lights only the avatar layer");
+        check(Math.Abs(light.transform.position.Z - 2.8f) < .0001f && light.intensity == .8f,
+            "standard shoulder view keeps the native light within range");
+        Begin(.6f);
+        check(light.intensity == .8f, "nested render cannot replace the saved state");
+        fill.Restore();
+        check(Restored(), "post render restores light position, intensity, mask and activation");
+        fill.Restore();
+        check(Restored(), "restoration is idempotent");
+        camera.position = origin + direction * .6f;
+        Begin(.6f);
+        check(light.transform.position == camera.position && Math.Abs(light.intensity - .2f) < .0001f,
+            "close wall clamps the light to the camera and reduces intensity");
+        fill.Restore();
+        Begin(.54f);
+        check(Restored(), "blocked view stays unlit");
+        Begin(3, -1);
+        check(Restored(), "hidden avatar stays unlit");
+        fill.Begin(light, new Transform(), 9, origin, direction, 3);
+        check(Restored(), "another camera cannot borrow the emote light");
+        fill.Begin(null, camera, 9, origin, direction, 3);
+        check(Restored(), "missing light does not break F5");
+
+        light.gameObject.SetActive(true);
+        foreach (bool f5 in new[] { true, false })
+        {
+            var mode = LocalView.Select(false, true, true, f5, true);
+            check(mode.Show && !mode.OffsetCamera, "native emote owns camera even when F5 changes");
+            Begin(3);
+            fill.Restore();
+            check(light.isActiveAndEnabled && light.transform.localPosition == initial &&
+                light.intensity == .8f && light.cullingMask == 123, "native emote light stays untouched");
+        }
+        light.enabled = false;
+        Begin(3);
+        check(light.isActiveAndEnabled, "inactive component can illuminate F5 after an emote");
+        fill.Restore();
+        check(light.gameObject.activeSelf && !light.enabled && light.transform.localPosition == initial,
+            "restore component without disabling the object");
+        Begin(3);
+        light.Destroyed = true;
+        fill.Restore();
+        var next = new Light();
+        next.transform.parent = camera;
+        next.gameObject.SetActive(false);
+        fill.Begin(next, camera, 8, origin, direction, 3);
+        check(next.isActiveAndEnabled, "a destroyed light does not block the next scene");
+        fill.Restore();
+        CheckCamera(check);
+    }
+
+    private static void CheckCamera(Action<bool, string> check)
+    {
+        var main = new Camera();
+        var other = new Camera();
+        var lamp = new Light();
+        lamp.transform.parent = main.transform;
+        lamp.gameObject.SetActive(false);
+        var scene = new Survival { m_EmoteLight = lamp };
+        UnityEngine.Object.World.Add(scene);
+        var owner = new Transform();
+        var rig = new Animator { Visible = true };
+        using var view = new AvatarView(rig, [], null);
+        using (var f5 = new ThirdPerson())
+        {
+            f5.Prepare(main, owner, view);
+            Camera.onPreCull.Invoke(other);
+            check(!lamp.isActiveAndEnabled, "unrelated camera does not activate fill");
+            Camera.onPreCull.Invoke(main);
+            check(lamp.isActiveAndEnabled && main.transform.position.magnitude > 3 &&
+                Math.Abs(lamp.transform.position.magnitude - 1.2f) < .001f, "F5 offsets the camera and lights the avatar");
+            Camera.onPostRender.Invoke(other);
+            check(lamp.isActiveAndEnabled, "unrelated camera does not end the F5 pass");
+            Camera.onPostRender.Invoke(main);
+            check(!lamp.isActiveAndEnabled && main.transform.position == default, "F5 post render resets both transforms");
+            Plugin.NightFill.Value = 0;
+            Camera.onPreCull.Invoke(main);
+            check(!lamp.isActiveAndEnabled && main.transform.position != default, "scene-only lighting still offsets F5");
+            Camera.onPostRender.Invoke(main);
+            Plugin.NightFill.Value = .08f;
+            Camera.onPreCull.Invoke(main);
+            f5.Prepare(null, owner, view);
+            check(!lamp.isActiveAndEnabled && main.transform.position == default, "missed post render cleans up on prepare");
+            lamp.gameObject.SetActive(true);
+            Camera.onPreCull.Invoke(main);
+            Camera.onPostRender.Invoke(main);
+            check(lamp.isActiveAndEnabled && main.transform.position == default, "native emote retains control");
+            f5.Prepare(main, owner, view);
+            Camera.onPreCull.Invoke(main);
+            check(lamp.isActiveAndEnabled && main.transform.position == default, "active emote light prevents a late offset");
+            lamp.gameObject.SetActive(false);
+            Camera.onPreCull.Invoke(main);
+            check(lamp.isActiveAndEnabled, "F5 resumes after emote");
+        }
+        check(!lamp.isActiveAndEnabled && main.transform.position == default, "F5 disposal during render restores state");
+        UnityEngine.Object.World.Remove(scene);
+    }
+}

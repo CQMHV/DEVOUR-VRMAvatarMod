@@ -22,6 +22,8 @@ namespace UnityEngine
     internal class GameObject : Object
     {
         public bool activeInHierarchy = true;
+        public bool activeSelf => activeInHierarchy;
+        public void SetActive(bool value) => activeInHierarchy = value;
         public Animator[] Rigs = [];
         public SkinnedMeshRenderer[] Skins = [];
         public T[] GetComponentsInChildren<T>(bool inactive) =>
@@ -37,6 +39,13 @@ namespace UnityEngine
     }
     internal class Transform : Behaviour
     {
+        public Quaternion rotation => default;
+        public Vector3 localPosition { get; set; }
+        public Vector3 position
+        {
+            get => (parent?.position ?? default) + localPosition;
+            set => localPosition = value - (parent?.position ?? default);
+        }
         public Transform parent { get; set; }
         public float Scale = 1;
         public Dictionary<string, Transform> Children = new();
@@ -175,6 +184,7 @@ internal class SurvivalLobbyController : Behaviour { public bool m_SurvivalPlaye
 internal class JumpScare : Behaviour { }
 internal class Survival : Behaviour
 {
+    public Light m_EmoteLight { get; set; }
     public GameObject m_activeEnding { get; set; }
     public bool m_endingPlaying => m_activeEnding;
     public JumpScare[] azazelJumpScares = [], crawlerJumpScares = [], hidingJumpScares = [];
@@ -199,7 +209,12 @@ namespace Devour.VRMAvatarMod
     {
         public static MonsterOutfits Monsters => new("studio.test", "studio.test");
         public static TestLogger Logger { get; } = new();
-        internal class TestLogger { public void LogWarning(string message) { } }
+        public static class NightFill { public static float Value = .08f; }
+        internal class TestLogger
+        {
+            public void LogWarning(string message) { }
+            public void LogError(Exception error) => throw new Exception("Unexpected camera error", error);
+        }
     }
 }
 
@@ -238,6 +253,7 @@ namespace Devour.VRMAvatarMod.Rendering
             if (++rig.Attempts <= rig.Failures) throw new InvalidOperationException("Transient bind failure");
         }
         public bool Matches(CharacterLoader player) => player.animator == rig;
+        public int AvatarLayer => rig.Visible ? 9 : -1;
         public void Animate(bool show, bool grabbed = false) => rig.Visible = show;
         public void Hide() => rig.Visible = false;
         public void Dispose() => Hide();
