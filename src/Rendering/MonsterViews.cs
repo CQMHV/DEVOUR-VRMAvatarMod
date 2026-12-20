@@ -66,13 +66,13 @@ internal sealed class MonsterViews : IDisposable
             if (bosses.Ready)
             {
                 foreach (var boss in Object.FindObjectsOfType<SurvivalAzazelBehaviour>())
-                    if (boss && boss.isActiveAndEnabled)
+                    if (boss)
                         bosses.Track(boss, boss.animator, boss.bodyRenderers, boss.eyesRenderers);
             }
             if (demons.Ready)
             {
                 foreach (var demon in Object.FindObjectsOfType<SurvivalDemonBehaviour>())
-                    if (demon && demon.isActiveAndEnabled)
+                    if (demon)
                         demons.Track(demon, demon.animator, demon.bodyRenderers, demon.eyesRenderers,
                             demon.horn1Renderer, demon.horn2Renderer);
             }
@@ -229,15 +229,17 @@ internal sealed class MonsterViews : IDisposable
         public void Track(Behaviour enemy, Animator rig, IEnumerable<SkinnedMeshRenderer> body,
             IEnumerable<SkinnedMeshRenderer> eyes, params Renderer[] extras)
         {
-            if (!rig || !rig.avatar || !rig.isActiveAndEnabled || body == null) return;
-            if (!rig.isHuman || !NeedsBinding(rig, out int key) || !rig.isInitialized || Waiting(key)) return;
+            if (!rig || !rig.avatar || !rig.avatar.isHuman || body == null) return;
+            // A physics handoff can disable both components without removing the skeleton.
+            if (!NeedsBinding(rig, out int key) || Waiting(key)) return;
+            if (rig.isActiveAndEnabled && !rig.isInitialized) return;
             try
             {
                 var parts = body.Where(x => x && x.sharedMesh).ToArray();
                 if (parts.Length == 0) return;
                 var skins = parts.Concat(eyes ?? Array.Empty<SkinnedMeshRenderer>()).Distinct().ToArray();
                 var view = new AvatarView(rig, skins, assets, sceneBody: true, accessories: extras);
-                bindings.Add(key, new(enemy, rig, rig.avatar, parts, view));
+                bindings.Add(key, new(rig, rig.avatar, parts, view, enemy, skins, extras));
             }
             catch (Exception e) { Retry(key, e); }
         }
@@ -258,7 +260,9 @@ internal sealed class MonsterViews : IDisposable
                 waiting.Remove(key);
             foreach (var key in bindings.Keys.Where(x => !seen.Contains(x)).ToArray())
             {
-                bindings[key].View.Dispose();
+                var item = bindings[key];
+                if (item.Live && !item.Enemy && item.VisibleBody && item.SourceActive) continue;
+                item.View.Dispose();
                 bindings.Remove(key);
             }
             seen.Clear();
@@ -279,7 +283,7 @@ internal sealed class MonsterViews : IDisposable
                         .Where(x => x && MonsterSceneRole.IsAccessory(x.name) &&
                             x.GetComponentInParent<Animator>(true) == rig).Cast<Renderer>().ToArray();
                     var view = new AvatarView(rig, parts, assets, sceneBody: true, accessories: extras);
-                    bindings.Add(key, new(rig, rig, rig.avatar, parts, view));
+                    bindings.Add(key, new(rig, rig.avatar, parts, view));
                 }
                 catch (Exception e) { Retry(key, e); }
             }
@@ -287,8 +291,9 @@ internal sealed class MonsterViews : IDisposable
             {
                 try
                 {
-                    bool show = item.Enemy && item.Enemy.isActiveAndEnabled && item.Rig && item.Rig.isActiveAndEnabled &&
-                        item.Parts.Any(x => x && x.enabled && x.gameObject.activeInHierarchy);
+                    var body = item.VisibleBody;
+                    if (body && item.Live) item.FollowBody(body, assets);
+                    bool show = body && item.SourceActive;
                     item.View.Animate(show);
                     if (show) retries.Remove(key);
                 }
@@ -317,7 +322,45 @@ internal sealed class MonsterViews : IDisposable
             entry = null;
         }
 
-        private sealed record Binding(Behaviour Enemy, Animator Rig, Avatar Avatar,
-            SkinnedMeshRenderer[] Parts, AvatarView View);
+        private sealed class Binding(Animator rig, Avatar avatar, SkinnedMeshRenderer[] parts,
+            AvatarView view, Behaviour enemy = null, SkinnedMeshRenderer[] skins = null, Renderer[] extras = null)
+        {
+            public readonly Animator Rig = rig;
+            public readonly Avatar Avatar = avatar;
+            public readonly SkinnedMeshRenderer[] Parts = parts;
+            public readonly Behaviour Enemy = enemy;
+            public AvatarView View = view;
+            private Animator source = rig;
+            public bool Live => skins != null;
+            public bool SourceActive => source && source.gameObject.activeInHierarchy;
+            public SkinnedMeshRenderer VisibleBody => Rig && Rig.avatar == Avatar
+                ? Parts.FirstOrDefault(x => x && x.enabled && x.gameObject.activeInHierarchy) : null;
+
+            public void FollowBody(SkinnedMeshRenderer body, ModelAssets assets)
+            {
+                // PoseHandle reads transforms directly, including physics on the original bones.
+                // Only switch roots for a separate skeleton driving the visible skin.
+                if (Enemy is not SurvivalDemonBehaviour demon || !demon) return;
+                var bone = body.rootBone;
+                var next = Rig;
+                if (bone)
+                {
+                    var candidate = bone.GetComponentInParent<Animator>(true);
+                    // A settled corpse can become kinematic again without changing skins.
+                    if (candidate && candidate == source) return;
+                    if (candidate && candidate != Rig && candidate.avatar && candidate.avatar.isHuman &&
+                        !candidate.GetComponentInParent<CharacterLoader>(true) &&
+                        !candidate.GetComponentInParent<CutsceneCharacterLoader>(true) &&
+                        demon.rigRigidbodies is { } bodies && bodies.Any(rb => rb && !rb.isKinematic &&
+                            rb.gameObject.activeInHierarchy && rb.transform.IsChildOf(candidate.transform)))
+                        next = candidate;
+                }
+                if (next == source) return;
+                var replacement = new AvatarView(next, skins, assets, sceneBody: true, accessories: extras);
+                View.Dispose();
+                View = replacement;
+                source = next;
+            }
+        }
     }
 }

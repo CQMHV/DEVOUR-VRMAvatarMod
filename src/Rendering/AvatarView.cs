@@ -19,6 +19,7 @@ internal sealed class AvatarView : IDisposable
     private readonly List<Renderer> parts = new();
     private readonly List<Renderer> suppressed = new();
     private readonly Transform srcHip, dstHip;
+    private readonly float humanScale;
     private readonly SpringPlayer springs;
     private readonly FacePlayer face = new();
     private bool visible, disposed;
@@ -61,7 +62,8 @@ internal sealed class AvatarView : IDisposable
             targetAvatar.hideFlags |= HideFlags.DontUnloadUnusedAsset;
             float height = model.RestTop(nodes, root);
             if (!float.IsFinite(height) || height <= 0) throw new InvalidDataException("Invalid avatar height.");
-            float scale = animator.humanScale * (preview && !sceneBody ? 1.72f : 1.84f) / height;
+            humanScale = animator.humanScale;
+            float scale = humanScale * (preview && !sceneBody ? 1.72f : 1.84f) / height;
             if (!float.IsFinite(scale) || scale <= 0) throw new InvalidDataException("Invalid avatar scale.");
             root.SetParent(animator.transform, false);
             root.localScale = Vector3.one * scale;
@@ -87,7 +89,6 @@ internal sealed class AvatarView : IDisposable
         // The sampled pose includes the animator root transform, but not its parents.
         // Remove it once. The VRM already inherits the entire hierarchy.
         var root = animator.transform;
-        float humanScale = animator.humanScale;
         var inverse = Quaternion.Inverse(root.localRotation);
         body = inverse * (body - root.localPosition / humanScale);
         rotation = inverse * rotation;

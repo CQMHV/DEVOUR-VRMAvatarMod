@@ -28,18 +28,21 @@ namespace UnityEngine
     internal class Behaviour : Object
     {
         public GameObject gameObject = new();
-        public bool isActiveAndEnabled => gameObject.activeInHierarchy;
+        public bool enabled = true;
+        public bool isActiveAndEnabled => enabled && gameObject.activeInHierarchy;
         public Animator Owner { get; set; }
         public T GetComponentInParent<T>(bool inactive = false) where T : class => Owner as T;
     }
     internal class Transform : Behaviour
     {
+        public bool IsChildOf(Transform parent) => Owner?.transform == parent;
         public T GetComponentInChildren<T>() where T : class => Owner as T;
         public T[] GetComponentsInChildren<T>(bool inactive) => Owner.GetComponentsInChildren<T>(inactive);
     }
     internal class Avatar : Object { public bool isHuman = true; }
     internal class Animator : Behaviour
     {
+        public Transform transform = new();
         public Avatar avatar = new();
         public bool isHuman => avatar.isHuman;
         public bool isInitialized = true;
@@ -48,9 +51,18 @@ namespace UnityEngine
         public T[] GetComponentsInChildren<T>(bool inactive) =>
             new Renderer[] { new SkinnedMeshRenderer { Owner = this } }.OfType<T>().ToArray();
     }
-    internal class Renderer : Behaviour { public bool enabled = true; }
+    internal class Rigidbody : Behaviour
+    {
+        public Transform transform = new();
+        public bool isKinematic { get; set; }
+    }
+    internal class Renderer : Behaviour { }
     internal class MeshRenderer : Renderer { }
-    internal class SkinnedMeshRenderer : Renderer { public bool sharedMesh = true; }
+    internal class SkinnedMeshRenderer : Renderer
+    {
+        public bool sharedMesh = true;
+        public Transform rootBone { get; set; }
+    }
     internal static class Time { public static float unscaledTime; }
     internal enum KeyCode { F6 }
     internal static class Input { public static bool GetKeyDown(KeyCode key) => false; }
@@ -129,6 +141,7 @@ internal class SurvivalAzazelBehaviour : Behaviour
 }
 internal class SurvivalDemonBehaviour : Behaviour
 {
+    public Rigidbody[] rigRigidbodies = [];
     public Animator animator = new();
     public SkinnedMeshRenderer[] bodyRenderers = [new()], eyesRenderers = [];
     public MeshRenderer horn1Renderer = new(), horn2Renderer = new();
