@@ -7,7 +7,7 @@ using UObject = UnityEngine.Object;
 
 namespace UnityEngine
 {
-    internal class Object
+    internal partial class Object
     {
         public static readonly List<Object> World = new();
         public static T[] FindObjectsOfType<T>() => World.Where(o => o).OfType<T>().ToArray();
@@ -56,7 +56,7 @@ namespace UnityEngine
         public Transform transform = new();
         public bool isKinematic { get; set; }
     }
-    internal class Renderer : Behaviour { }
+    internal partial class Renderer : Behaviour { }
     internal class MeshRenderer : Renderer { }
     internal class SkinnedMeshRenderer : Renderer
     {
@@ -204,7 +204,7 @@ namespace Devour.VRMAvatarMod.Rendering
         private readonly Animator rig;
         public AvatarView(CharacterLoader player, ModelAssets assets) : this(player.animator, player.skinnedMeshRenderers, assets) { }
         public AvatarView(Animator rig, SkinnedMeshRenderer[] skins, ModelAssets assets,
-            bool sceneBody = false, Renderer[] accessories = null)
+            bool sceneBody = false, Renderer[] accessories = null, SkinnedMeshRenderer[] monsterParts = null)
         {
             this.rig = rig;
             if (++rig.Attempts <= rig.Failures) throw new InvalidOperationException("Transient bind failure");

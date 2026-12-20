@@ -222,7 +222,8 @@ internal sealed class ModelAssets : IDisposable
         return bindings;
     }
 
-    public (Transform[] Nodes, Dictionary<BoneSlot, Transform> Slots) Instantiate(Transform parent, int layer, FacePlayer face)
+    public (Transform[] Nodes, Dictionary<BoneSlot, Transform> Slots, float Height) Instantiate(
+        Transform parent, int layer, FacePlayer face, MonsterDissolve dissolve)
     {
         if (!IsUsable) throw new InvalidDataException("Incomplete VRM assets before binding");
         var nodes = new Transform[Parts.Length];
@@ -240,27 +241,12 @@ internal sealed class ModelAssets : IDisposable
             t.localScale = new Vector3(p[7], p[8], p[9]);
             if (part.BoneSlot != BoneSlot.None) target.Add(part.BoneSlot, t);
         }
-        AddRenderers(nodes, face);
-        return (nodes, target);
+        return (nodes, target, AddRenderers(nodes, parent, face, dissolve));
     }
 
-    public float RestTop(Transform[] nodes, Transform body)
+    private float AddRenderers(Transform[] transforms, Transform body, FacePlayer face, MonsterDissolve dissolve)
     {
         float top = 0;
-        foreach (var group in groups)
-        {
-            var bounds = group.Mesh.bounds;
-            var matrix = body.worldToLocalMatrix * nodes[group.Node].localToWorldMatrix;
-            var radius = bounds.extents;
-            float extent = Math.Abs(matrix.m10) * radius.x + Math.Abs(matrix.m11) * radius.y
-                + Math.Abs(matrix.m12) * radius.z;
-            top = Math.Max(top, matrix.MultiplyPoint3x4(bounds.center).y + extent);
-        }
-        return top;
-    }
-
-    private void AddRenderers(Transform[] transforms, FacePlayer face)
-    {
         foreach (var g in groups)
         {
             var go = transforms[g.Node].gameObject;
@@ -282,7 +268,17 @@ internal sealed class ModelAssets : IDisposable
                 renderer = go.AddComponent<MeshRenderer>();
             }
             renderer.sharedMaterials = g.Materials;
+            var bounds = g.Mesh.bounds;
+            var matrix = body.worldToLocalMatrix * transforms[g.Node].localToWorldMatrix;
+            var radius = bounds.extents;
+            float extent = Math.Abs(matrix.m10) * radius.x + Math.Abs(matrix.m11) * radius.y
+                + Math.Abs(matrix.m12) * radius.z;
+            float center = matrix.MultiplyPoint3x4(bounds.center).y;
+            top = Math.Max(top, center + extent);
+            dissolve?.Add(renderer, g.Materials, MonsterDissolve.Range.From(matrix.m10, matrix.m11,
+                matrix.m12, matrix.m13), center - extent, center + extent);
         }
+        return top;
     }
 
     public void Dispose()

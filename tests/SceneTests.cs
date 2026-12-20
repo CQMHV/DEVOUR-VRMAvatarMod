@@ -18,6 +18,7 @@ internal static class SceneTests
 
     public static void Run(Catalog catalog, Action<bool, string> check)
     {
+        DissolveTests.Run(check);
         var errors = new List<string>();
         void Expect(bool ok, string name)
         {

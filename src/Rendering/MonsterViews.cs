@@ -238,7 +238,7 @@ internal sealed class MonsterViews : IDisposable
                 var parts = body.Where(x => x && x.sharedMesh).ToArray();
                 if (parts.Length == 0) return;
                 var skins = parts.Concat(eyes ?? Array.Empty<SkinnedMeshRenderer>()).Distinct().ToArray();
-                var view = new AvatarView(rig, skins, assets, sceneBody: true, accessories: extras);
+                var view = new AvatarView(rig, skins, assets, sceneBody: true, accessories: extras, monsterParts: parts);
                 bindings.Add(key, new(rig, rig.avatar, parts, view, enemy, skins, extras));
             }
             catch (Exception e) { Retry(key, e); }
@@ -282,7 +282,7 @@ internal sealed class MonsterViews : IDisposable
                     var extras = rig.GetComponentsInChildren<MeshRenderer>(true)
                         .Where(x => x && MonsterSceneRole.IsAccessory(x.name) &&
                             x.GetComponentInParent<Animator>(true) == rig).Cast<Renderer>().ToArray();
-                    var view = new AvatarView(rig, parts, assets, sceneBody: true, accessories: extras);
+                    var view = new AvatarView(rig, parts, assets, sceneBody: true, accessories: extras, monsterParts: parts);
                     bindings.Add(key, new(rig, rig.avatar, parts, view));
                 }
                 catch (Exception e) { Retry(key, e); }
@@ -356,7 +356,7 @@ internal sealed class MonsterViews : IDisposable
                         next = candidate;
                 }
                 if (next == source) return;
-                var replacement = new AvatarView(next, skins, assets, sceneBody: true, accessories: extras);
+                var replacement = new AvatarView(next, skins, assets, sceneBody: true, accessories: extras, monsterParts: Parts);
                 View.Dispose();
                 View = replacement;
                 source = next;

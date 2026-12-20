@@ -22,6 +22,7 @@ internal sealed class AvatarView : IDisposable
     private readonly float humanScale;
     private readonly SpringPlayer springs;
     private readonly FacePlayer face = new();
+    private readonly MonsterDissolve dissolve;
     private bool visible, disposed;
 
     public bool Matches(CharacterLoader player) =>
@@ -32,7 +33,8 @@ internal sealed class AvatarView : IDisposable
     public AvatarView(CharacterLoader player, ModelAssets model)
         : this(player.behaviour.animator, player.skinnedMeshRenderers, model, player) { }
 
-    public AvatarView(Animator animator, IEnumerable<SkinnedMeshRenderer> skins, ModelAssets model, CharacterLoader player = null, bool sceneBody = false, Renderer[] accessories = null)
+    public AvatarView(Animator animator, IEnumerable<SkinnedMeshRenderer> skins, ModelAssets model, CharacterLoader player = null,
+        bool sceneBody = false, Renderer[] accessories = null, SkinnedMeshRenderer[] monsterParts = null)
     {
         loader = player;
         preview = !player;
@@ -55,12 +57,12 @@ internal sealed class AvatarView : IDisposable
         {
             // Build on a detached root so Unity never adds any game bones to the VRM avatar.
             var root = anchor.transform;
-            var (nodes, target) = model.Instantiate(root, parts[0].gameObject.layer, face);
+            if (monsterParts != null) dissolve = new MonsterDissolve(monsterParts);
+            var (nodes, target, height) = model.Instantiate(root, parts[0].gameObject.layer, face, dissolve);
             dstHip = target[BoneSlot.Hips];
             var description = AvatarDefinition.Describe(root, nodes, model.Parts);
             targetAvatar = PoseHandle.Build(anchor, description);
             targetAvatar.hideFlags |= HideFlags.DontUnloadUnusedAsset;
-            float height = model.RestTop(nodes, root);
             if (!float.IsFinite(height) || height <= 0) throw new InvalidDataException("Invalid avatar height.");
             humanScale = animator.humanScale;
             float scale = humanScale * (preview && !sceneBody ? 1.72f : 1.84f) / height;
@@ -95,6 +97,7 @@ internal sealed class AvatarView : IDisposable
         writer.Set(ref body, ref rotation, muscles);
         springs?.Animate(dstHip.position, Time.deltaTime, !visible);
         face.Animate(loader, Time.deltaTime, !visible);
+        dissolve?.Tick();
         if (visible) return;
         anchor.SetActive(true);
         visible = true;
@@ -109,6 +112,7 @@ internal sealed class AvatarView : IDisposable
     public void Hide()
     {
         if (!visible) return;
+        dissolve?.Reset();
         if (anchor) anchor.SetActive(false);
         foreach (var part in suppressed)
             if (part) part.forceRenderingOff = false;
@@ -121,6 +125,7 @@ internal sealed class AvatarView : IDisposable
         if (disposed) return;
         disposed = true;
         Hide();
+        dissolve?.Dispose();
         writer?.Dispose();
         reader?.Dispose();
         if (targetAvatar) Object.Destroy(targetAvatar);
