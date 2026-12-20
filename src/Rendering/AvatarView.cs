@@ -20,7 +20,7 @@ internal sealed class AvatarView : IDisposable
     private readonly List<Renderer> suppressed = new();
     private readonly Transform srcHip, dstHip;
     private readonly SpringPlayer springs;
-    private readonly Blink blink = new();
+    private readonly FacePlayer face = new();
     private bool visible, disposed;
 
     public bool Matches(CharacterLoader player) =>
@@ -54,7 +54,7 @@ internal sealed class AvatarView : IDisposable
         {
             // Build on a detached root so Unity never adds any game bones to the VRM avatar.
             var root = anchor.transform;
-            var (nodes, target) = model.Instantiate(root, parts[0].gameObject.layer, blink);
+            var (nodes, target) = model.Instantiate(root, parts[0].gameObject.layer, face);
             dstHip = target[BoneSlot.Hips];
             var description = AvatarDefinition.Describe(root, nodes, model.Parts);
             targetAvatar = PoseHandle.Build(anchor, description);
@@ -93,7 +93,7 @@ internal sealed class AvatarView : IDisposable
         rotation = inverse * rotation;
         writer.Set(ref body, ref rotation, muscles);
         springs?.Animate(dstHip.position, Time.deltaTime, !visible);
-        blink.Animate(Time.deltaTime);
+        face.Animate(loader, Time.deltaTime, !visible);
         if (visible) return;
         anchor.SetActive(true);
         visible = true;

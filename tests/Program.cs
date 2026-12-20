@@ -202,8 +202,9 @@ try
                 """));
         }
         var expressions = Changed(AddFace).Groups[0].Shapes;
-        Require(expressions.Length == 1 && expressions[0].Key == Preset.Blink && expressions[0].Binary &&
+        Require(expressions.Length == 2 && expressions[0].Key == Preset.Blink && expressions[0].Binary &&
             expressions[0].Weight == .75f && expressions[0].Positions[3] == -1, "sparse mirrored blink");
+        Require(expressions[1].Key == Preset.Aa && expressions[1].Normals != null, "VRM mouth");
         Bad(j => { AddFace(j); j["accessors"][7]["sparse"]["indices"]["byteOffset"] = 3; }, "bad sparse index range");
         Finish Material(string mode, string toon = null) => Changed(j =>
         {

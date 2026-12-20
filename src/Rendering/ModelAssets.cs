@@ -217,12 +217,12 @@ internal sealed class ModelAssets : IDisposable
             var positions = MemoryMarshal.Cast<float, Vector3>(shape.Positions.AsSpan()).ToArray();
             var normals = shape.Normals == null ? null : MemoryMarshal.Cast<float, Vector3>(shape.Normals.AsSpan()).ToArray();
             mesh.AddBlendShapeFrame($"{shape.Key}_{i}", 100f, positions, normals, null);
-            bindings[i] = new FaceBinding(shape.Weight, shape.Binary);
+            bindings[i] = new FaceBinding(shape.Key, shape.Weight, shape.Binary);
         }
         return bindings;
     }
 
-    public (Transform[] Nodes, Dictionary<BoneSlot, Transform> Slots) Instantiate(Transform parent, int layer, Blink face)
+    public (Transform[] Nodes, Dictionary<BoneSlot, Transform> Slots) Instantiate(Transform parent, int layer, FacePlayer face)
     {
         if (!IsUsable) throw new InvalidDataException("Incomplete VRM assets before binding");
         var nodes = new Transform[Parts.Length];
@@ -259,7 +259,7 @@ internal sealed class ModelAssets : IDisposable
         return top;
     }
 
-    private void AddRenderers(Transform[] transforms, Blink face)
+    private void AddRenderers(Transform[] transforms, FacePlayer face)
     {
         foreach (var g in groups)
         {
