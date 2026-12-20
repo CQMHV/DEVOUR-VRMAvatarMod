@@ -1,5 +1,7 @@
 # Verification
 
+In a match, open Esc with a stock character. Check the right-side VRM controls at narrow and wide aspect ratios. Browse, resume without applying, reopen and confirm the original choice. Equip a model, use F5, switch models and restore item 0. Check that options and confirmation dialogs hide the controls. Refresh the catalog after adding a file. In co-op verify both player IDs, host monster changes and the guest's personal override, then return to the lobby and verify saved choices.
+
 Run ./build.ps1 -TestsOnly in PowerShell 7 with .NET 9. Tests generate fixtures in a temporary directory. No game or avatar download is required.
 
 The scene tests run the production player and monster managers with simulated Unity objects, network state and time. They exercise failed bindings, delayed intros, cutscene visibility, owner removal, connection reuse and scene cleanup. Rendering, native pose handles and game callbacks still need live checks.

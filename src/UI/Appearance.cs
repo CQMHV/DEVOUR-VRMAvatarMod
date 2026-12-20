@@ -12,16 +12,10 @@ namespace Devour.VRMAvatarMod.UI;
 
 internal sealed partial class Appearance(Session session) : IDisposable
 {
-    private enum Target { Player, Boss, Demon }
     private Target target;
     private Button policyButton;
     private Text policyLabel, targetLabel, depthLabel;
-    private string ActiveId => target switch
-    {
-        Target.Boss => Plugin.Boss.Value,
-        Target.Demon => Plugin.Demon.Value,
-        _ => session.Active
-    };
+    private string ActiveId => session.SelectedId(target);
 
     private void CycleTarget()
     {

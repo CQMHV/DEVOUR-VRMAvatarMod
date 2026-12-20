@@ -143,6 +143,7 @@ try
         string metadata = Path.Combine(folder, "avatar.json");
         File.WriteAllText(metadata, """{"id":"studio.test","model":"item.vrm"}""");
         var catalog = Catalog.Scan(folder);
+        MatchSelectionTests.Run(catalog, Require);
         SyncTests.Run(catalog, Require);
         SceneTests.Run(catalog, Require);
         var entry = catalog.Find("studio.test");

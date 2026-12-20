@@ -8,6 +8,8 @@ Wear a VRM 1.0 avatar in DEVOUR on Windows x64. Preview models in **Appearance �
 
 In development builds, F5 borrows the native emote light while rendering your avatar. The game controls the light and camera during emotes. Set `NightFill` to `0` in `BepInEx/config/devour.vrmavatarmod.cfg` for scene lighting alone in F5.
 
+In development builds, press **Esc** during a match and use the **VRM** controls on the right. Choose 玩家 (player), 主怪 (boss) or 小怪 (minions). Browse with the arrows and click 应用 (Apply) to save. Item 0 restores the original look. Use 刷新 (Refresh) to rescan local files. Guests following the host can press F6 to use their own monster choices for this round.
+
 ## Facial animation
 
 The mod estimates five vowel shapes (`aa`, `ih`, `ou`, `ee`, `oh`) from the spectrum of DEVOUR voice chat. Loudness controls how far the mouth opens. It analyzes the game's capture buffer for your avatar and each remote player's own playback for theirs. It does not open a separate microphone, save audio, send extra network messages or use Discord audio.

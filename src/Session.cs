@@ -12,6 +12,7 @@ namespace Devour.VRMAvatarMod;
 internal sealed class Session : IDisposable
 {
     private readonly Appearance appearance;
+    private readonly MatchWardrobe wardrobe;
     internal MonsterViews Monsters { get; } = new();
     public void DrawMonsterNotice() => Monsters.DrawNotice();
     private readonly RemotePlayers remotes = new();
@@ -35,9 +36,17 @@ internal sealed class Session : IDisposable
     public bool IsError { get; private set; }
     public bool Busy => scan != null || load != null;
 
+    public string SelectedId(Target target) => target switch
+    {
+        Target.Boss => Plugin.Boss.Value,
+        Target.Demon => Plugin.Demon.Value,
+        _ => Active
+    };
+
     public Session()
     {
         appearance = new Appearance(this);
+        wardrobe = new MatchWardrobe(this);
         Refresh();
     }
 
@@ -58,7 +67,7 @@ internal sealed class Session : IDisposable
         Message("正在扫描本地模型…");
     }
 
-    private void Select(Entry entry)
+    internal void Select(Entry entry)
     {
         if (Busy) return;
         load = Task.Run(entry.Load);
@@ -70,6 +79,7 @@ internal sealed class Session : IDisposable
         load = null;
         Release();
         Plugin.Selection.Value = "";
+        if (matchPlayer) SceneBodies.Remember(matchPlayer, null);
         Message("已恢复游戏角色。");
     }
 
@@ -131,6 +141,7 @@ internal sealed class Session : IDisposable
         Active = info.Id;
         lastError = null;
         Plugin.Selection.Value = Active;
+        if (matchPlayer) SceneBodies.Remember(matchPlayer, Catalog.Find(Active));
         Message($"已穿戴 {info.Name}。在选角界面预览，进入对局后按 F5 查看。");
     }
 
@@ -150,13 +161,19 @@ internal sealed class Session : IDisposable
         }
         // A player wearing the stock outfit still needs a local identity for co-op.
         if (Time.unscaledTime >= nextCheck &&
-            (assets != null || (Photon.Bolt.BoltNetwork.IsRunning && !Photon.Bolt.BoltNetwork.IsSinglePlayer)))
+            (assets != null || load != null || (Photon.Bolt.BoltNetwork.IsRunning && !Photon.Bolt.BoltNetwork.IsSinglePlayer)))
         {
             nextCheck = Time.unscaledTime + .5f;
             FindPlayer();
         }
         remotes.Tick(Catalog, Active, lobby || !matchPlayer ? player : matchPlayer);
         Monsters.Update(Catalog, remotes.Monsters);
+        try { wardrobe.Update(Monsters.Director); }
+        catch (Exception error)
+        {
+            wardrobe.Dispose();
+            Plugin.Logger.LogError(error);
+        }
         if (!lobby && camera && view != null && Input.GetKeyDown(KeyCode.F5))
         {
             if (thirdPerson == null)
@@ -267,6 +284,7 @@ internal sealed class Session : IDisposable
         SceneBodies.Clear();
         Monsters.Dispose();
         remotes.Dispose();
+        wardrobe.Dispose();
         appearance.Dispose();
         Release();
     }

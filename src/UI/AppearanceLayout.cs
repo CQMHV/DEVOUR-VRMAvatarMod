@@ -11,7 +11,7 @@ namespace Devour.VRMAvatarMod.UI;
 
 internal sealed partial class Appearance
 {
-    private static RectTransform Element(Transform parent, string name, float x, float y, float w, float h)
+    internal static RectTransform Element(Transform parent, string name, float x, float y, float w, float h)
     {
         var rect = new GameObject(name, Il2CppType.Of<RectTransform>()).GetComponent<RectTransform>();
         rect.gameObject.layer = parent.gameObject.layer;
@@ -23,11 +23,15 @@ internal sealed partial class Appearance
     }
 
     private Text Label(Transform parent, string value, float x, float y, float w, float h, int size,
-        TextAnchor alignment = TextAnchor.MiddleLeft)
+        TextAnchor alignment = TextAnchor.MiddleLeft) =>
+        Label(menu.outfitTitle, parent, value, x, y, w, h, size, alignment);
+
+    internal static Text Label(Text style, Transform parent, string value, float x, float y, float w, float h, int size,
+        TextAnchor alignment = TextAnchor.MiddleCenter)
     {
         var label = Element(parent, "Label", x, y, w, h).gameObject.AddComponent<Text>();
-        label.font = menu.outfitTitle.font;
-        label.color = menu.outfitTitle.color;
+        label.font = style.font;
+        label.color = style.color;
         label.fontSize = size;
         label.resizeTextForBestFit = true;
         label.resizeTextMinSize = Math.Min(size, 8);

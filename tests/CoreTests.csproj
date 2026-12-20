@@ -4,6 +4,7 @@
         <OutputType>Exe</OutputType>
     </PropertyGroup>
     <ItemGroup>
+        <Compile Include="../src/UI/MatchSelection.cs" />
         <Compile Include="../src/Rendering/MonsterDissolve.cs" />
         <Compile Include="../src/Rendering/EmoteFill.cs;../src/Rendering/ThirdPerson.cs" />
         <Compile Include="../src/Multiplayer/RemotePlayers.cs;../src/Rendering/SceneBodies.cs;../src/Rendering/MonsterViews.cs;../src/Rendering/BindingRetry.cs" />

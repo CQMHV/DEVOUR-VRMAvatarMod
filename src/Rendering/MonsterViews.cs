@@ -14,6 +14,7 @@ internal sealed class MonsterViews : IDisposable
     private readonly MonsterPolicy policy = new();
     private readonly Group bosses = new("boss"), demons = new("demon");
     private Survival survival;
+    public Survival Director => survival;
     private SceneRoots roots;
     private float nextScan, noticeUntil;
     private string notice;
