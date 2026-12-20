@@ -87,6 +87,32 @@ internal static class SceneTests
         Expect(BodyCount == 0 && !carrier.knockoutRagdoll.animator.Visible, "released ragdoll is removed");
         SceneBodies.Clear();
 
+        var scene = new Survival();
+        var boss = new SurvivalAzazelBehaviour();
+        boss.animator.Failures = 1;
+        World.World.AddRange([scene, boss]);
+        using var monsters = new MonsterViews();
+        void Tick() { monsters.Update(catalog, default); monsters.Animate(); }
+        var inmate = new Animator { avatar = new Avatar { name = "InmateLPAvatar" } };
+        scene.m_MollyIntro = new Survival { m_Inmate = new GameObject { Rigs = [inmate] } };
+        Until(() => boss.animator.Attempts > 0 && inmate.Visible, Tick);
+        Time.unscaledTime += 1;
+        Tick();
+        Expect(boss.animator.Visible, "live monster recovers");
+        var sam = new Animator { avatar = new Avatar { name = "SamLeatherJacketAvatar" }, Failures = 1 };
+        var ghosts = Enumerable.Range(0, 11).Select(_ => new Animator { avatar = new Avatar { name = "GhostAvatar" } }).ToArray();
+        scene.m_activeEnding = new GameObject { Rigs = [sam, .. ghosts] };
+        Tick();
+        Expect(sam.Attempts == 1 && !sam.Visible, "ending failure isolated");
+        Tick();
+        Expect(sam.Attempts == 1 && !inmate.Visible, "failed cinematic rig waits; intro ends");
+        Time.unscaledTime += 1;
+        Tick();
+        Expect(sam.Visible && sam.Attempts == 2, "cinematic monster recovers");
+        Expect(ghosts.All(g => g.Visible && g.Attempts == 1), "other rigs not rebuilt");
+        scene.m_activeEnding = null;
+        Tick();
+        Expect(!sam.Visible && ghosts.All(g => !g.Visible), "ending cleanup");
         World.World.Clear();
         check(errors.Count == 0, string.Join(", ", errors));
     }

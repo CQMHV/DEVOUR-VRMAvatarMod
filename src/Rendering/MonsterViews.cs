@@ -38,7 +38,7 @@ internal sealed class MonsterViews : IDisposable
         try
         {
             if (Input.GetKeyDown(KeyCode.F6)) Toggle();
-            if (Time.unscaledTime < nextScan && (!survival || (!bosses.Ready && !demons.Ready) ||
+            if (Time.unscaledTime < nextScan && !bosses.LoadCompleted && !demons.LoadCompleted && (!survival || (!bosses.Ready && !demons.Ready) ||
                 survival.m_activeEnding == roots.Ending)) return;
             nextScan = Time.unscaledTime + .75f;
             bool running = BoltNetwork.IsRunning;
@@ -176,24 +176,32 @@ internal sealed class MonsterViews : IDisposable
     {
         private readonly Dictionary<int, Binding> bindings = new();
         private readonly Dictionary<int, Animator> waiting = new();
-        private readonly HashSet<int> seen = new(), rejected = new();
+        private readonly HashSet<int> seen = new();
+        private readonly Dictionary<int, BindingRetry> retries = new();
+        private BindingRetry loadRetry;
         private Entry entry;
         private Task<Model> pending;
         private ModelAssets assets;
         public bool Ready => assets != null;
+        public bool LoadCompleted => pending is { IsCompleted: true };
 
         public void Set(Entry model)
         {
-            if (model != entry)
+            if (model != entry || (Ready && !assets.IsUsable))
             {
                 Dispose();
                 entry = model;
-                if (entry != null) pending = Task.Run(entry.Load);
             }
+            if (entry == null || Ready || loadRetry?.Waiting == true) return;
+            pending ??= Task.Run(entry.Load);
             if (pending is not { IsCompleted: true } load) return;
             pending = null;
-            try { assets = new ModelAssets(load.GetAwaiter().GetResult()); }
-            catch (Exception e) { Plugin.Logger.LogWarning($"[Monster] {kind} load failed: {e.GetType().Name}"); }
+            try
+            {
+                assets = new ModelAssets(load.GetAwaiter().GetResult());
+                loadRetry = null;
+            }
+            catch (Exception e) { (loadRetry ??= new()).Fail($"[Monster] {kind} load failed", e); }
         }
 
         // Directors can enable a rig for just a few frames. Discover it while
@@ -206,7 +214,7 @@ internal sealed class MonsterViews : IDisposable
         private bool NeedsBinding(Animator rig, out int key)
         {
             key = rig.GetInstanceID();
-            if (rejected.Contains(key) || !seen.Add(key)) return false;
+            if (!seen.Add(key)) return false;
             if (bindings.TryGetValue(key, out var current))
             {
                 if (current.Rig == rig && current.Avatar == rig.avatar && current.Parts.Any(x => x)) return false;
@@ -220,7 +228,7 @@ internal sealed class MonsterViews : IDisposable
             IEnumerable<SkinnedMeshRenderer> eyes, params Renderer[] extras)
         {
             if (!rig || !rig.avatar || !rig.isActiveAndEnabled || body == null) return;
-            if (!rig.isHuman || !NeedsBinding(rig, out int key)) return;
+            if (!rig.isHuman || !NeedsBinding(rig, out int key) || !rig.isInitialized || Waiting(key)) return;
             try
             {
                 var parts = body.Where(x => x && x.sharedMesh).ToArray();
@@ -229,16 +237,21 @@ internal sealed class MonsterViews : IDisposable
                 var view = new AvatarView(rig, skins, assets, sceneBody: true, accessories: extras);
                 bindings.Add(key, new(enemy, rig, rig.avatar, parts, view));
             }
-            catch (Exception e) { Reject(key, e); }
+            catch (Exception e) { Retry(key, e); }
         }
 
-        private void Reject(int key, Exception e)
+        private bool Waiting(int key) => retries.TryGetValue(key, out var retry) && retry.Waiting;
+
+        private void Retry(int key, Exception e)
         {
-            if (rejected.Add(key)) Plugin.Logger.LogWarning($"[Monster] {kind} skipped: {e.GetType().Name}");
+            if (!retries.TryGetValue(key, out var retry)) retries[key] = retry = new();
+            retry.Fail($"[Monster] {kind} binding failed", e);
         }
 
         public void Sweep()
         {
+            foreach (var key in retries.Keys.Where(x => !seen.Contains(x)).ToArray())
+                retries.Remove(key);
             foreach (var key in waiting.Keys.Where(x => !seen.Contains(x) || bindings.ContainsKey(x)).ToArray())
                 waiting.Remove(key);
             foreach (var key in bindings.Keys.Where(x => !seen.Contains(x)).ToArray())
@@ -254,7 +267,7 @@ internal sealed class MonsterViews : IDisposable
             foreach (var (key, rig) in waiting)
             {
                 if (!rig || !rig.isActiveAndEnabled || !rig.isInitialized || !rig.isHuman ||
-                    bindings.ContainsKey(key) || rejected.Contains(key)) continue;
+                    bindings.ContainsKey(key) || Waiting(key)) continue;
                 try
                 {
                     var parts = rig.GetComponentsInChildren<SkinnedMeshRenderer>(true)
@@ -266,21 +279,22 @@ internal sealed class MonsterViews : IDisposable
                     var view = new AvatarView(rig, parts, assets, sceneBody: true, accessories: extras);
                     bindings.Add(key, new(rig, rig, rig.avatar, parts, view));
                 }
-                catch (Exception e) { Reject(key, e); }
+                catch (Exception e) { Retry(key, e); }
             }
             foreach (var (key, item) in bindings)
             {
-                if (rejected.Contains(key)) continue;
                 try
                 {
                     bool show = item.Enemy && item.Enemy.isActiveAndEnabled && item.Rig && item.Rig.isActiveAndEnabled &&
                         item.Parts.Any(x => x && x.enabled && x.gameObject.activeInHierarchy);
                     item.View.Animate(show);
+                    if (show) retries.Remove(key);
                 }
                 catch (Exception e)
                 {
+                    bindings.Remove(key);
                     item.View.Dispose();
-                    Reject(key, e);
+                    Retry(key, e);
                 }
             }
         }
@@ -290,7 +304,8 @@ internal sealed class MonsterViews : IDisposable
             foreach (var item in bindings.Values) item.View.Dispose();
             bindings.Clear();
             waiting.Clear();
-            rejected.Clear();
+            retries.Clear();
+            loadRetry = null;
             seen.Clear();
             assets?.Dispose();
             assets = null;
