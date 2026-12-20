@@ -10,6 +10,8 @@ internal sealed class MonsterViews : IDisposable
 {
     private readonly MonsterPolicy policy = new();
     private readonly Group bosses = new("boss"), demons = new("demon");
+    private Survival survival;
+    private SceneRoots roots;
     private float nextScan, noticeUntil;
     private string notice;
     private bool failed;
@@ -36,7 +38,8 @@ internal sealed class MonsterViews : IDisposable
         try
         {
             if (Input.GetKeyDown(KeyCode.F6)) Toggle();
-            if (Time.unscaledTime < nextScan) return;
+            if (Time.unscaledTime < nextScan && (!survival || (!bosses.Ready && !demons.Ready) ||
+                survival.m_activeEnding == roots.Ending)) return;
             nextScan = Time.unscaledTime + .75f;
             bool running = BoltNetwork.IsRunning;
             bool guest = running && !BoltNetwork.IsSinglePlayer && !BoltNetwork.IsServer;
@@ -47,7 +50,7 @@ internal sealed class MonsterViews : IDisposable
             bool previous = Personal;
             policy.Observe(server, match, lobby);
             if (previous != Personal) notice = null;
-            if (!match || match.m_endingPlaying || (guest && server == 0))
+            if (!match || (guest && server == 0))
             {
                 Dispose();
                 return;
@@ -57,12 +60,12 @@ internal sealed class MonsterViews : IDisposable
             var demonModel = catalog.Find(choice.Demon);
             bosses.Set(bossModel);
             demons.Set(demonModel);
+            survival = match;
             if (bosses.Ready)
             {
                 foreach (var boss in Object.FindObjectsOfType<SurvivalAzazelBehaviour>())
                     if (boss && boss.isActiveAndEnabled)
                         bosses.Track(boss, boss.animator, boss.bodyRenderers, boss.eyesRenderers);
-                bosses.Sweep();
             }
             if (demons.Ready)
             {
@@ -70,9 +73,23 @@ internal sealed class MonsterViews : IDisposable
                     if (demon && demon.isActiveAndEnabled)
                         demons.Track(demon, demon.animator, demon.bodyRenderers, demon.eyesRenderers,
                             demon.horn1Renderer, demon.horn2Renderer);
-                demons.Sweep();
             }
-            failed = false;
+            if (bosses.Ready || demons.Ready)
+            {
+                try
+                {
+                    roots = SceneRoots.Read(match);
+                    TrackScenes(match);
+                    failed = false;
+                }
+                catch (Exception e)
+                {
+                    if (!failed) Plugin.Logger.LogWarning("[Monster] Scene scan failed: " + e.GetType().Name);
+                    failed = true;
+                }
+            }
+            bosses.Sweep();
+            demons.Sweep();
         }
         catch (Exception e)
         {
@@ -80,6 +97,63 @@ internal sealed class MonsterViews : IDisposable
             if (!failed) Plugin.Logger.LogWarning("[Monster] Scan failed: " + e.GetType().Name);
             failed = true;
             nextScan = Time.unscaledTime + 5;
+        }
+    }
+
+    private readonly record struct SceneRoots(GameObject Ending, bool Playing, GameObject Anna,
+        GameObject Molly, GameObject Inmate, GameObject Ghost, GameObject Nathan, GameObject April, GameObject Kai)
+    {
+        public static SceneRoots Read(Survival match)
+        {
+            if (match.m_endingPlaying) return new(match.m_activeEnding, true, null, null, null, null, null, null, null);
+            var farm = match.m_AnnaIntro;
+            var asylum = match.m_MollyIntro;
+            var town = match.m_TownIntro;
+            var slaughterhouse = match.m_SlaughterhouseIntro;
+            var manor = match.m_ManorIntro;
+            var carnival = match.m_CarnivalIntro;
+            return new(match.m_activeEnding, false, farm ? farm.introAnna : null,
+                asylum ? asylum.m_Molly : null, asylum ? asylum.m_Inmate : null,
+                town ? town.m_SaloonGhost : null, slaughterhouse ? slaughterhouse.m_IntroNathan : null,
+                manor ? manor.m_IntroApril : null, carnival ? carnival.m_IntroKai : null);
+        }
+    }
+
+    private void TrackScenes(Survival match)
+    {
+        // Directors own independent actors, often without a Bolt entity or AI.
+        TrackRoot(roots.Ending);
+        if (roots.Playing) return;
+        TrackScares(match.azazelJumpScares);
+        TrackScares(match.crawlerJumpScares);
+        TrackScares(match.hidingJumpScares);
+        TrackRoot(roots.Anna);
+        TrackRoot(roots.Molly);
+        TrackRoot(roots.Inmate);
+        TrackRoot(roots.Ghost);
+        TrackRoot(roots.Nathan);
+        TrackRoot(roots.April);
+        TrackRoot(roots.Kai);
+    }
+
+    private void TrackScares(IEnumerable<JumpScare> shots)
+    {
+        if (shots == null) return;
+        foreach (var shot in shots)
+            if (shot) TrackRoot(shot.gameObject);
+    }
+
+    private void TrackRoot(GameObject root)
+    {
+        if (!root) return;
+        foreach (var rig in root.GetComponentsInChildren<Animator>(true))
+        {
+            if (!rig || !rig.avatar) continue;
+            var role = MonsterSceneRole.Identify(rig.avatar.name, rig.avatar.isHuman);
+            if (role == MonsterRole.None || rig.GetComponentInParent<CharacterLoader>(true) ||
+                rig.GetComponentInParent<CutsceneCharacterLoader>(true)) continue;
+            var group = role == MonsterRole.Boss ? bosses : demons;
+            if (group.Ready) group.Watch(rig);
         }
     }
 
@@ -91,6 +165,8 @@ internal sealed class MonsterViews : IDisposable
 
     public void Dispose()
     {
+        survival = null;
+        roots = default;
         bosses.Dispose();
         demons.Dispose();
     }
@@ -99,6 +175,7 @@ internal sealed class MonsterViews : IDisposable
     private sealed class Group(string kind) : IDisposable
     {
         private readonly Dictionary<int, Binding> bindings = new();
+        private readonly Dictionary<int, Animator> waiting = new();
         private readonly HashSet<int> seen = new(), rejected = new();
         private Entry entry;
         private Task<Model> pending;
@@ -119,21 +196,33 @@ internal sealed class MonsterViews : IDisposable
             catch (Exception e) { Plugin.Logger.LogWarning($"[Monster] {kind} load failed: {e.GetType().Name}"); }
         }
 
+        // Directors can enable a rig for just a few frames. Discover it while
+        // inactive and defer pose handles until Unity initializes the humanoid.
+        public void Watch(Animator rig)
+        {
+            if (NeedsBinding(rig, out int key)) waiting[key] = rig;
+        }
+
+        private bool NeedsBinding(Animator rig, out int key)
+        {
+            key = rig.GetInstanceID();
+            if (rejected.Contains(key) || !seen.Add(key)) return false;
+            if (bindings.TryGetValue(key, out var current))
+            {
+                if (current.Rig == rig && current.Avatar == rig.avatar && current.Parts.Any(x => x)) return false;
+                current.View.Dispose();
+                bindings.Remove(key);
+            }
+            return true;
+        }
+
         public void Track(Behaviour enemy, Animator rig, IEnumerable<SkinnedMeshRenderer> body,
             IEnumerable<SkinnedMeshRenderer> eyes, params Renderer[] extras)
         {
             if (!rig || !rig.avatar || !rig.isActiveAndEnabled || body == null) return;
-            int key = rig.GetInstanceID();
-            if (!rig.isHuman) return;
-            if (rejected.Contains(key) || !seen.Add(key)) return;
+            if (!rig.isHuman || !NeedsBinding(rig, out int key)) return;
             try
             {
-                if (bindings.TryGetValue(key, out var old))
-                {
-                    if (old.Rig == rig && old.Avatar == rig.avatar && old.Parts.Any(x => x)) return;
-                    old.View.Dispose();
-                    bindings.Remove(key);
-                }
                 var parts = body.Where(x => x && x.sharedMesh).ToArray();
                 if (parts.Length == 0) return;
                 var skins = parts.Concat(eyes ?? Array.Empty<SkinnedMeshRenderer>()).Distinct().ToArray();
@@ -150,6 +239,8 @@ internal sealed class MonsterViews : IDisposable
 
         public void Sweep()
         {
+            foreach (var key in waiting.Keys.Where(x => !seen.Contains(x) || bindings.ContainsKey(x)).ToArray())
+                waiting.Remove(key);
             foreach (var key in bindings.Keys.Where(x => !seen.Contains(x)).ToArray())
             {
                 bindings[key].View.Dispose();
@@ -160,6 +251,23 @@ internal sealed class MonsterViews : IDisposable
 
         public void Animate()
         {
+            foreach (var (key, rig) in waiting)
+            {
+                if (!rig || !rig.isActiveAndEnabled || !rig.isInitialized || !rig.isHuman ||
+                    bindings.ContainsKey(key) || rejected.Contains(key)) continue;
+                try
+                {
+                    var parts = rig.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                        .Where(x => x && x.sharedMesh && x.GetComponentInParent<Animator>(true) == rig).ToArray();
+                    if (!parts.Any(x => x.enabled && x.gameObject.activeInHierarchy)) continue;
+                    var extras = rig.GetComponentsInChildren<MeshRenderer>(true)
+                        .Where(x => x && MonsterSceneRole.IsAccessory(x.name) &&
+                            x.GetComponentInParent<Animator>(true) == rig).Cast<Renderer>().ToArray();
+                    var view = new AvatarView(rig, parts, assets, sceneBody: true, accessories: extras);
+                    bindings.Add(key, new(rig, rig, rig.avatar, parts, view));
+                }
+                catch (Exception e) { Reject(key, e); }
+            }
             foreach (var (key, item) in bindings)
             {
                 if (rejected.Contains(key)) continue;
@@ -181,6 +289,7 @@ internal sealed class MonsterViews : IDisposable
         {
             foreach (var item in bindings.Values) item.View.Dispose();
             bindings.Clear();
+            waiting.Clear();
             rejected.Clear();
             seen.Clear();
             assets?.Dispose();

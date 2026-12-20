@@ -35,6 +35,21 @@ try
         "frame independent jaw motion");
     Require(MouthMotion.Step(1, 0, .5f) == 0, "jaw returns to rest");
     VowelTests.Run(Require);
+    foreach (string avatar in new[] { "AnnaNewAvatar", "AzazelMollyAvatar", "AzazelZaraHumanAvatar",
+        "SamLeatherJacketAvatar", "AzazelNathanAvatar", "AzazelAprilAvatar", "AzazelKaiAvatar" })
+    {
+        Require(MonsterSceneRole.Identify(avatar, true) == MonsterRole.Boss, "cinematic boss " + avatar);
+        Require(MonsterSceneRole.Identify(avatar, false) == MonsterRole.None, "nonhumanoid " + avatar);
+    }
+    foreach (string avatar in new[] { "CultistNewAvatar", "CultistLightAvatar", "GhostAvatar", "InmateLPAvatar" })
+        Require(MonsterSceneRole.Identify(avatar, true) == MonsterRole.Demon, "cinematic minion " + avatar);
+    foreach (string avatar in new[] { "AnnaRobeAvatar", "SamRobeAvatar", "AzazelZaraSpiderAvatar",
+        "GiantSpiderAvatar", "BoarAvatar", "SK_CrowAvatar", "SK_Monkey_01Avatar", "Unknown" })
+        Require(MonsterSceneRole.Identify(avatar, true) == MonsterRole.None, "preserve scene actor " + avatar);
+    Require(MonsterSceneRole.IsAccessory("Group15835") && MonsterSceneRole.IsAccessory("Group15836") &&
+        MonsterSceneRole.IsAccessory("AzazelNathanMask"), "hide horns and mask");
+    Require(!MonsterSceneRole.IsAccessory("scissors") && !MonsterSceneRole.IsAccessory("SM_Machete_01") &&
+        !MonsterSceneRole.IsAccessory("SM_RitualBook_01_Cover_LOD0"), "preserve cinematic props");
     foreach (bool f5 in new[] { false, true })
     {
         var normal = new LocalView(f5, f5);

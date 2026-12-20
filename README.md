@@ -18,6 +18,8 @@ In Appearance → VRM, cycle 对象 · 玩家 to 主怪 (boss) or 小怪 (minion
 
 Only humanoid enemies with matching local files are eligible. Material effects may differ. The network shares IDs only.
 
+Development builds apply the same boss and minion selections to recognized humanoid actors in intros, jump scares and victory or defeat scenes. Nonhuman forms such as spiders keep their original models. Cinematic playback still needs in-game verification.
+
 ## Install on Windows x64
 
 Download the Windows x64 ZIP from [GitHub Releases](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest) or [Nexus Mods](https://www.nexusmods.com/devour/mods/29). Both sites offer the same manual installation package.
