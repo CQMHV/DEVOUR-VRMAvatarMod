@@ -22,6 +22,19 @@ void Reject(Action action, string name)
 
 try
 {
+    Require(MouthMotion.Level(false, false, 1) == 0 && MouthMotion.Level(true, true, 1) == 0,
+        "no speech when silent or muted");
+    Require(MouthMotion.Level(true, false, float.NaN) == 0 && MouthMotion.Level(true, false, .002f) == 0,
+        "noise and invalid amplitudes");
+    float quiet = MouthMotion.Level(true, false, .02f);
+    Require(quiet > 0 && quiet < MouthMotion.Level(true, false, .08f) &&
+        MouthMotion.Level(true, false, 2) == 1, "monotonic bounded mouth opening");
+    float opening = MouthMotion.Step(0, 1, 1f / 60);
+    Require(opening is > 0 and < 1 && MouthMotion.Step(opening, 0, 1f / 60) > 0, "smooth jaw motion");
+    Require(Math.Abs(MouthMotion.Step(opening, 1, 1f / 60) - MouthMotion.Step(0, 1, 1f / 30)) < .00001f,
+        "frame independent jaw motion");
+    Require(MouthMotion.Step(1, 0, .5f) == 0, "jaw returns to rest");
+    VowelTests.Run(Require);
     foreach (bool f5 in new[] { false, true })
     {
         var normal = new LocalView(f5, f5);
