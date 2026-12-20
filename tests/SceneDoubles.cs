@@ -23,7 +23,9 @@ namespace UnityEngine
     {
         public bool activeInHierarchy = true;
         public Animator[] Rigs = [];
-        public T[] GetComponentsInChildren<T>(bool inactive) => Rigs.OfType<T>().ToArray();
+        public SkinnedMeshRenderer[] Skins = [];
+        public T[] GetComponentsInChildren<T>(bool inactive) =>
+            typeof(T) == typeof(SkinnedMeshRenderer) ? Skins.OfType<T>().ToArray() : Rigs.OfType<T>().ToArray();
     }
     internal class Behaviour : Object
     {
@@ -35,7 +37,11 @@ namespace UnityEngine
     }
     internal class Transform : Behaviour
     {
-        public bool IsChildOf(Transform parent) => Owner?.transform == parent;
+        public Transform parent { get; set; }
+        public float Scale = 1;
+        public Dictionary<string, Transform> Children = new();
+        public Transform Find(string path) => Children.GetValueOrDefault(path);
+        public bool IsChildOf(Transform root) => Owner?.transform == root || parent == root;
         public T GetComponentInChildren<T>() where T : class => Owner as T;
         public T[] GetComponentsInChildren<T>(bool inactive) => Owner.GetComponentsInChildren<T>(inactive);
     }
@@ -47,6 +53,8 @@ namespace UnityEngine
         public bool isHuman => avatar.isHuman;
         public bool isInitialized = true;
         public int Failures, Attempts;
+        public Devour.VRMAvatarMod.Rendering.HumanoidRig? Skeleton { get; set; }
+        public Renderer[] BoundParts { get; set; }
         public bool Visible;
         public T[] GetComponentsInChildren<T>(bool inactive) =>
             new Renderer[] { new SkinnedMeshRenderer { Owner = this } }.OfType<T>().ToArray();
@@ -60,6 +68,7 @@ namespace UnityEngine
     internal class MeshRenderer : Renderer { }
     internal class SkinnedMeshRenderer : Renderer
     {
+        public Transform transform = new();
         public bool sharedMesh = true;
         public Transform rootBone { get; set; }
     }
@@ -134,10 +143,17 @@ internal class CharacterLoader : Behaviour
 internal class CutsceneCharacterLoader : Behaviour { public Transform transform = new() { Owner = new() }; }
 internal class SurvivalAzazelBehaviour : Behaviour
 {
+    public T GetComponent<T>() where T : class => this as T;
     public Animator animator = new();
     public BoltEntity entity = new();
     public CharacterLoader knockoutRagdoll = new();
     public SkinnedMeshRenderer[] bodyRenderers = [new()], eyesRenderers = [];
+}
+internal class AzazelZaraBehaviour : SurvivalAzazelBehaviour
+{
+    public Avatar humanAvatar = new() { name = "AzazelZaraHumanAvatar" };
+    public GameObject humanForm = new();
+    public SkinnedMeshRenderer[] santaHatRenderers = [];
 }
 internal class SurvivalDemonBehaviour : Behaviour
 {
@@ -204,9 +220,12 @@ namespace Devour.VRMAvatarMod.Rendering
         private readonly Animator rig;
         public AvatarView(CharacterLoader player, ModelAssets assets) : this(player.animator, player.skinnedMeshRenderers, assets) { }
         public AvatarView(Animator rig, SkinnedMeshRenderer[] skins, ModelAssets assets,
-            bool sceneBody = false, Renderer[] accessories = null, SkinnedMeshRenderer[] monsterParts = null)
+            bool sceneBody = false, Renderer[] accessories = null, SkinnedMeshRenderer[] monsterParts = null,
+            HumanoidRig? skeleton = null)
         {
             this.rig = rig;
+            rig.Skeleton = skeleton;
+            rig.BoundParts = skins.Cast<Renderer>().Concat(accessories ?? []).ToArray();
             if (++rig.Attempts <= rig.Failures) throw new InvalidOperationException("Transient bind failure");
         }
         public bool Matches(CharacterLoader player) => player.animator == rig;

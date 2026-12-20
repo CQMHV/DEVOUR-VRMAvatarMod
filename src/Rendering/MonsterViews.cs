@@ -6,6 +6,9 @@ using Object = UnityEngine.Object;
 
 namespace Devour.VRMAvatarMod.Rendering;
 
+// Some actors have more than one skeleton below a single Animator.
+internal readonly record struct HumanoidRig(Transform Root, Transform Hip);
+
 internal sealed class MonsterViews : IDisposable
 {
     private readonly MonsterPolicy policy = new();
@@ -66,15 +69,14 @@ internal sealed class MonsterViews : IDisposable
             if (bosses.Ready)
             {
                 foreach (var boss in Object.FindObjectsOfType<SurvivalAzazelBehaviour>())
-                    if (boss)
-                        bosses.Track(boss, boss.animator, boss.bodyRenderers, boss.eyesRenderers);
+                    if (boss) bosses.TrackBoss(boss);
             }
             if (demons.Ready)
             {
                 foreach (var demon in Object.FindObjectsOfType<SurvivalDemonBehaviour>())
                     if (demon)
                         demons.Track(demon, demon.animator, demon.bodyRenderers, demon.eyesRenderers,
-                            demon.horn1Renderer, demon.horn2Renderer);
+                            [demon.horn1Renderer, demon.horn2Renderer]);
             }
             if (bosses.Ready || demons.Ready)
             {
@@ -213,33 +215,57 @@ internal sealed class MonsterViews : IDisposable
             if (NeedsBinding(rig, out int key)) waiting[key] = rig;
         }
 
-        private bool NeedsBinding(Animator rig, out int key)
+        private bool NeedsBinding(Animator rig, out int key, HumanoidRig? skeleton = null, GameObject form = null)
         {
             key = rig.GetInstanceID();
             if (!seen.Add(key)) return false;
             if (bindings.TryGetValue(key, out var current))
             {
-                if (current.Rig == rig && current.Avatar == rig.avatar && current.Parts.Any(x => x)) return false;
+                if (current.Rig == rig && current.Avatar == rig.avatar && current.Skeleton == skeleton &&
+                    current.Form == form && current.Parts.Any(x => x)) return false;
                 current.View.Dispose();
                 bindings.Remove(key);
             }
             return true;
         }
 
+        public void TrackBoss(SurvivalAzazelBehaviour boss)
+        {
+            var zara = boss.GetComponent<AzazelZaraBehaviour>();
+            var rig = boss.animator;
+            if (!zara)
+            {
+                Track(boss, rig, boss.bodyRenderers, boss.eyesRenderers);
+                return;
+            }
+
+            // Zara's inherited body and eye arrays belong to the spider. The human
+            // mesh LODs and the skeleton are siblings under the shared Animator.
+            var form = zara.humanForm;
+            if (!rig || !form || !form.activeInHierarchy || !zara.humanAvatar || rig.avatar != zara.humanAvatar) return;
+            var hip = rig.transform.Find("HumanArmature/hip.001");
+            if (!hip || !hip.gameObject.activeInHierarchy) return;
+            var skeleton = new HumanoidRig(hip.parent, hip);
+            var hats = zara.santaHatRenderers?.Where(x => x && x.transform.IsChildOf(hip))
+                .Cast<Renderer>().ToArray();
+            Track(boss, rig, form.GetComponentsInChildren<SkinnedMeshRenderer>(true), null, hats, skeleton, form);
+        }
+
         public void Track(Behaviour enemy, Animator rig, IEnumerable<SkinnedMeshRenderer> body,
-            IEnumerable<SkinnedMeshRenderer> eyes, params Renderer[] extras)
+            IEnumerable<SkinnedMeshRenderer> eyes, Renderer[] extras = null, HumanoidRig? skeleton = null, GameObject form = null)
         {
             if (!rig || !rig.avatar || !rig.avatar.isHuman || body == null) return;
             // A physics handoff can disable both components without removing the skeleton.
-            if (!NeedsBinding(rig, out int key) || Waiting(key)) return;
+            if (!NeedsBinding(rig, out int key, skeleton, form) || Waiting(key)) return;
             if (rig.isActiveAndEnabled && !rig.isInitialized) return;
             try
             {
                 var parts = body.Where(x => x && x.sharedMesh).ToArray();
                 if (parts.Length == 0) return;
                 var skins = parts.Concat(eyes ?? Array.Empty<SkinnedMeshRenderer>()).Distinct().ToArray();
-                var view = new AvatarView(rig, skins, assets, sceneBody: true, accessories: extras, monsterParts: parts);
-                bindings.Add(key, new(rig, rig.avatar, parts, view, enemy, skins, extras));
+                var view = new AvatarView(rig, skins, assets, sceneBody: true, accessories: extras,
+                    monsterParts: parts, skeleton: skeleton);
+                bindings.Add(key, new(rig, rig.avatar, parts, view, enemy, skins, extras, skeleton, form));
             }
             catch (Exception e) { Retry(key, e); }
         }
@@ -323,16 +349,21 @@ internal sealed class MonsterViews : IDisposable
         }
 
         private sealed class Binding(Animator rig, Avatar avatar, SkinnedMeshRenderer[] parts,
-            AvatarView view, Behaviour enemy = null, SkinnedMeshRenderer[] skins = null, Renderer[] extras = null)
+            AvatarView view, Behaviour enemy = null, SkinnedMeshRenderer[] skins = null, Renderer[] extras = null,
+            HumanoidRig? skeleton = null, GameObject form = null)
         {
             public readonly Animator Rig = rig;
             public readonly Avatar Avatar = avatar;
             public readonly SkinnedMeshRenderer[] Parts = parts;
             public readonly Behaviour Enemy = enemy;
+            public readonly HumanoidRig? Skeleton = skeleton;
+            public readonly GameObject Form = form;
             public AvatarView View = view;
             private Animator source = rig;
             public bool Live => skins != null;
-            public bool SourceActive => source && source.gameObject.activeInHierarchy;
+            public bool SourceActive => source && source.gameObject.activeInHierarchy &&
+                (Form is null || (Form && Form.activeInHierarchy && Skeleton is { } selected &&
+                    selected.Root && selected.Hip && selected.Hip.gameObject.activeInHierarchy));
             public SkinnedMeshRenderer VisibleBody => Rig && Rig.avatar == Avatar
                 ? Parts.FirstOrDefault(x => x && x.enabled && x.gameObject.activeInHierarchy) : null;
 

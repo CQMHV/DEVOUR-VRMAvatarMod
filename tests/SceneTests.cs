@@ -175,7 +175,50 @@ internal static class SceneTests
         scene.m_activeEnding = null;
         Tick();
         Expect(!sam.Visible && ghosts.All(g => !g.Visible), "ending cleanup");
+        CheckZara(Scan, Tick, Expect);
         World.World.Clear();
         check(errors.Count == 0, string.Join(", ", errors));
+    }
+
+    private static void CheckZara(Action scan, Action tick, Action<bool, string> expect)
+    {
+        var zara = new AzazelZaraBehaviour();
+        World.World.Add(zara);
+        var rig = zara.animator;
+        var spider = new Avatar { name = "AzazelZaraSpiderAvatar", isHuman = false };
+        rig.avatar = zara.humanAvatar;
+        var human = new Transform { Scale = .8f };
+        var hip = new Transform { parent = human };
+        var hat = new SkinnedMeshRenderer { transform = new Transform { parent = hip } };
+        zara.santaHatRenderers = [new(), hat];
+        var skins = zara.humanForm.Skins = [new(), new() { enabled = false }, new() { enabled = false }];
+        scan();
+        expect(rig.Attempts == 0, "Zara waits for human bones instead of binding the spider");
+        rig.transform.Children["HumanArmature/hip.001"] = hip;
+        scan();
+        expect(rig.Visible && rig.Skeleton == new HumanoidRig(human, hip), "Zara reads and anchors at the human root");
+        expect(rig.Skeleton?.Root.Scale == .8f, "Zara preserves authored armature scale");
+        var resized = new Transform { Scale = .65f };
+        hip.parent = resized;
+        scan();
+        expect(rig.Skeleton?.Root == resized && rig.Skeleton?.Root.Scale == .65f, "a replaced armature rebinds at its own scale");
+        expect(rig.BoundParts.SequenceEqual(skins.Append(hat)), "Zara hides all human LODs and only the human hat");
+        skins[0].enabled = false;
+        skins[2].enabled = true;
+        tick();
+        expect(rig.Visible && rig.Attempts == 2, "human LOD switch keeps the same pose reader");
+        zara.humanForm.activeInHierarchy = false;
+        tick();
+        expect(!rig.Visible, "human form deactivation hides VRM before the next scan");
+        rig.avatar = spider;
+        zara.humanForm.activeInHierarchy = true;
+        scan();
+        expect(!rig.Visible && rig.Attempts == 2, "spider avatar never receives the human replacement");
+        rig.avatar = zara.humanAvatar;
+        scan();
+        expect(rig.Visible && rig.Attempts == 3, "Zara rebinds on return to human form");
+        rig.avatar = spider;
+        tick();
+        expect(!rig.Visible, "avatar swap alone releases human visibility immediately");
     }
 }

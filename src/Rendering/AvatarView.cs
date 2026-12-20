@@ -18,7 +18,7 @@ internal sealed class AvatarView : IDisposable
     private readonly string outfit;
     private readonly List<Renderer> parts = new();
     private readonly List<Renderer> suppressed = new();
-    private readonly Transform srcHip, dstHip;
+    private readonly Transform srcHip, dstHip, poseRoot;
     private readonly float humanScale;
     private readonly SpringPlayer springs;
     private readonly FacePlayer face = new();
@@ -34,7 +34,8 @@ internal sealed class AvatarView : IDisposable
         : this(player.behaviour.animator, player.skinnedMeshRenderers, model, player) { }
 
     public AvatarView(Animator animator, IEnumerable<SkinnedMeshRenderer> skins, ModelAssets model, CharacterLoader player = null,
-        bool sceneBody = false, Renderer[] accessories = null, SkinnedMeshRenderer[] monsterParts = null)
+        bool sceneBody = false, Renderer[] accessories = null, SkinnedMeshRenderer[] monsterParts = null,
+        HumanoidRig? skeleton = null)
     {
         loader = player;
         preview = !player;
@@ -42,7 +43,7 @@ internal sealed class AvatarView : IDisposable
         if (!animator || !animator.isHuman) throw new InvalidDataException("Expected a humanoid player.");
         this.animator = animator;
         sourceAvatar = animator.avatar;
-        srcHip = animator.GetBoneTransform(HumanBodyBones.Hips);
+        (poseRoot, srcHip) = skeleton ?? new HumanoidRig(animator.transform, animator.GetBoneTransform(HumanBodyBones.Hips));
         if (!srcHip || (!preview && player.hipsTransform != srcHip)) throw new InvalidDataException("Player skeleton not ready.");
         foreach (var skin in skins)
             if (skin && skin.sharedMesh) parts.Add(skin);
@@ -67,9 +68,10 @@ internal sealed class AvatarView : IDisposable
             humanScale = animator.humanScale;
             float scale = humanScale * (preview && !sceneBody ? 1.72f : 1.84f) / height;
             if (!float.IsFinite(scale) || scale <= 0) throw new InvalidDataException("Invalid avatar scale.");
-            root.SetParent(animator.transform, false);
+            // Inherit the pose root's authored scale once, including Zara's human armature.
+            root.SetParent(poseRoot, false);
             root.localScale = Vector3.one * scale;
-            reader = new PoseHandle(sourceAvatar, animator.transform);
+            reader = new PoseHandle(sourceAvatar, poseRoot);
             writer = new PoseHandle(targetAvatar, root);
             if (model.Springs is { Segments.Length: > 0 } rig)
                 springs = new SpringPlayer(rig, nodes, Mathf.Abs(root.lossyScale.x));
@@ -79,7 +81,7 @@ internal sealed class AvatarView : IDisposable
 
     public void Animate(bool show)
     {
-        if (!show || !anchor || !animator || !srcHip || !dstHip || !targetAvatar ||
+        if (!show || !anchor || !animator || !poseRoot || !srcHip || !dstHip || !targetAvatar ||
             animator.avatar != sourceAvatar || (!preview && (!loader || !loader.hasLoadedOutfit)))
         {
             Hide();
@@ -88,9 +90,9 @@ internal sealed class AvatarView : IDisposable
         var body = Vector3.zero;
         var rotation = Quaternion.identity;
         reader.Get(ref body, ref rotation, muscles);
-        // The sampled pose includes the animator root transform, but not its parents.
+        // The sampled pose includes the pose root transform, but not its parents.
         // Remove it once. The VRM already inherits the entire hierarchy.
-        var root = animator.transform;
+        var root = poseRoot;
         var inverse = Quaternion.Inverse(root.localRotation);
         body = inverse * (body - root.localPosition / humanScale);
         rotation = inverse * rotation;
