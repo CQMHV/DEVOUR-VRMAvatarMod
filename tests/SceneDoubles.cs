@@ -63,7 +63,7 @@ namespace UnityEngine.SceneManagement
 {
     internal static class SceneManager
     {
-        public static int Handle = 0;
+        public static int Handle;
         public static Scene GetActiveScene() => new(Handle);
         internal record struct Scene(int handle);
     }

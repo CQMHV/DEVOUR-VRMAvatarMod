@@ -3,6 +3,7 @@ using Devour.VRMAvatarMod.Models;
 using HarmonyLib;
 using Photon.Bolt;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Devour.VRMAvatarMod.Rendering;
 
@@ -12,7 +13,8 @@ internal static class SceneBodies
     private static readonly Harmony Hooks = new(ModInfo.Id + ".bodies");
     private static readonly Dictionary<int, Body> bodies = new();
     private static readonly Dictionary<int, Selection> choices = new();
-    private sealed record Selection(CharacterLoader Player, nint State, int Connection, Entry Model);
+    private sealed record Selection(nint State, int Connection, string PlayerId, Entry Model);
+    private static int scene;
     private static bool warned;
 
     public static void Install()
@@ -33,16 +35,30 @@ internal static class SceneBodies
         After(typeof(CutsceneCharacterLoader), "LoadOutfit", nameof(Cutscene));
     }
 
+    private static void CheckScene()
+    {
+        int current = SceneManager.GetActiveScene().handle;
+        if (scene == current) return;
+        Clear();
+        scene = current;
+    }
+
     public static void Remember(CharacterLoader player, Entry model)
     {
         if (!player) return;
         try
         {
-            int key = player.GetInstanceID();
-            foreach (var stale in choices.Where(x => !x.Value.Player).Select(x => x.Key).ToArray())
-                choices.Remove(stale);
+            CheckScene();
             if (!player.entity || !player.entity.IsAttached || player.state is not { } state) return;
-            choices[key] = new(player, state.Pointer, state.ConnectionId, model);
+            // The director can outlive the Bolt entity. Keep identity and outfit,
+            // not a reference to the destroyed scene object.
+            int key = player.GetInstanceID();
+            var selection = new Selection(state.Pointer, state.ConnectionId, state.PlayerId, model);
+            foreach (var (other, prior) in choices)
+                if (other != key && (prior.State == selection.State ||
+                    (!string.IsNullOrEmpty(selection.PlayerId) && prior.PlayerId == selection.PlayerId)))
+                    choices.Remove(other);
+            choices[key] = selection;
         }
         catch (Exception e)
         {
@@ -68,6 +84,7 @@ internal static class SceneBodies
         try
         {
             if (!__instance || !__0) return;
+            CheckScene();
             int key = __instance.GetInstanceID();
             var player = __0.GetComponent<CharacterLoader>();
             Entry model = player ? choices.GetValueOrDefault(player.GetInstanceID())?.Model : null;
@@ -87,7 +104,10 @@ internal static class SceneBodies
         try
         {
             if (!__instance || __1 == null) return;
-            var candidates = choices.Values.Where(x => x.Player).ToArray();
+            CheckScene();
+            string id = __1.PlayerId;
+            var candidates = choices.Values.Where(x => string.IsNullOrEmpty(id) ||
+                string.IsNullOrEmpty(x.PlayerId) || x.PlayerId == id).ToArray();
             int match = BodyIdentity.Match(candidates.Select(x => (x.State, x.Connection)).ToArray(),
                 __1.Pointer, __1.ConnectionId);
             Replace(__instance.GetInstanceID(), match < 0 ? null : candidates[match].Model,
@@ -153,7 +173,7 @@ internal static class SceneBodies
             if (!enemy && !cutscene) return false;
             if (view == null)
             {
-                if (Time.unscaledTime > deadline)
+                if (enemy && Time.unscaledTime > deadline)
                 {
                     Plugin.Logger.LogWarning("[Body] Timed out waiting for humanoid and outfit.");
                     return false;
@@ -177,13 +197,19 @@ internal static class SceneBodies
                     skins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
                         .Where(x => x && x.GetComponentInParent<Animator>() == rig).ToArray();
                 }
-                if (!rig || !rig.avatar || !rig.isHuman || !skins.Any(x => x && x.sharedMesh &&
+                if (!rig || !rig.avatar || !rig.isHuman || (cutscene && !rig.isInitialized) ||
+                    !skins.Any(x => x && x.sharedMesh &&
                     x.enabled && x.gameObject.activeInHierarchy)) return true;
                 assets = new ModelAssets(load.GetAwaiter().GetResult());
                 view = new AvatarView(rig, skins, assets, sceneBody: true);
             }
-            if (!rig || !rig.gameObject.activeInHierarchy) return false;
+            if (!rig) return false;
             if (enemy && (!enemy.knockoutRagdoll || enemy.knockoutRagdoll.animator != rig)) return false;
+            if (!rig.gameObject.activeInHierarchy)
+            {
+                view.Hide();
+                return cutscene;
+            }
             view.Animate(skins.Any(x => x && x.enabled && x.gameObject.activeInHierarchy));
             return true;
         }
