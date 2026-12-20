@@ -22,7 +22,9 @@
 
 ## 使用
 
-从 [GitHub Releases](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest) 下载以 `win-x64.zip` 结尾的文件。在 Steam 库中右键 DEVOUR，选择「管理 → 浏览本地文件」。
+从 [GitHub Releases](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest) 或 [Nexus Mods](https://www.nexusmods.com/devour/mods/29) 下载 Windows x64 压缩包。两个平台提供相同的手动安装包。
+
+在 Steam 库中右键 DEVOUR，选择「管理 → 浏览本地文件」。
 
 1. 关闭游戏。将 [BepInEx Unity IL2CPP Windows x64](https://builds.bepinex.dev/projects/bepinex_be) 安装到包含 `DEVOUR.exe` 的目录，首次启动到主菜单后退出。已经装好的本机可跳过这一步。
 2. 将安装包里的 `BepInEx` 和 `DEVOUR-VRMAvatarMod` 放到该目录，合并文件夹。不要覆盖自己的模型。

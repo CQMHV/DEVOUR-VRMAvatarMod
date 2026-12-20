@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Player guide](docs/Play.txt) · [Model format](docs/Models.md) · [Compatibility](docs/Compatibility.md) · [Changelog](CHANGELOG.md) · [Attribution](NOTICE.md)
 
-**1.0.0 · Bring your own self-contained VRM 1.0 model.** Download the [Windows x64 ZIP](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest). The loader and models are separate.
+**1.0.0 · Bring your own self-contained VRM 1.0 model.** Install the loader separately.
 
 Wear a VRM 1.0 avatar in DEVOUR on Windows x64. Preview models in **Appearance → VRM**, equip one, and press **F5** during gameplay to switch between first and third person. Unity Humanoid drives the body, with automatic blinking and SpringBone motion.
 
@@ -13,6 +13,8 @@ In Appearance → VRM, cycle 对象 · 玩家 to 主怪 (boss) or 小怪 (minion
 Only humanoid enemies with matching local files are eligible. Material effects may differ. The network shares IDs only.
 
 ## Install on Windows x64
+
+Download the Windows x64 ZIP from [GitHub Releases](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest) or [Nexus Mods](https://www.nexusmods.com/devour/mods/29). Both sites offer the same manual installation package.
 
 Close the game. Open Steam → DEVOUR → Manage → Browse local files.
 
