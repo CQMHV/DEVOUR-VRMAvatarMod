@@ -4,6 +4,8 @@ Run ./build.ps1 -TestsOnly in PowerShell 7 with .NET 9. Tests generate fixtures 
 
 ## Live checklist
 
+- In a two-player lobby and match, alternate sustained A, I, U, E and O sounds at similar volume. Check that the mouth changes shape on the remote avatar and in local F5 view. Speak different vowels simultaneously to check isolation. Repeat after an emote or reconnect. Verify push-to-talk release and local mute close the correct mouth. Confirm blinks still work during speech and preview and monster models stay silent.
+
 Earlier builds passed a two-player test of player avatars. The final build still needs live verification.
 
 1. Start with an empty Models directory. Add two authorized VRM 1.0 models on both PCs and refresh.
