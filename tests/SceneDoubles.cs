@@ -122,11 +122,12 @@ namespace HarmonyLib
     internal class Harmony
     {
         public Harmony(string name) { }
-        public void Patch(object original, HarmonyMethod postfix) { }
-        public void UnpatchSelf() { }
+        public static readonly Dictionary<(Type, string), HarmonyMethod> Patches = new();
+        public void Patch((Type, string) original, HarmonyMethod postfix) => Patches.Add(original, postfix);
+        public void UnpatchSelf() => Patches.Clear();
     }
     internal record HarmonyMethod(Type Type, string Name);
-    internal static class AccessTools { public static object Method(Type type, string name) => null; }
+    internal static class AccessTools { public static (Type, string)? Method(Type type, string name) => (type, name); }
 }
 
 internal class CharacterLoader : Behaviour
@@ -137,18 +138,26 @@ internal class CharacterLoader : Behaviour
     public bool hasLoadedOutfit = true, hipsTransform = true;
     public Animator animator = new();
     public SkinnedMeshRenderer[] skinnedMeshRenderers = [new()];
-    public SkinnedMeshRenderer[] renderers => skinnedMeshRenderers;
     public CharacterLoader() => entity.Loader = this;
 }
 internal class CutsceneCharacterLoader : Behaviour { public Transform transform = new() { Owner = new() }; }
+internal class KnockoutRagdoll : Behaviour
+{
+    public Animator animator = new();
+    public SkinnedMeshRenderer[] renderers = [new()];
+}
 internal class SurvivalAzazelBehaviour : Behaviour
 {
     public T GetComponent<T>() where T : class => this as T;
     public Animator animator = new();
     public BoltEntity entity = new();
-    public CharacterLoader knockoutRagdoll = new();
+    public KnockoutRagdoll knockoutRagdoll = new();
     public SkinnedMeshRenderer[] bodyRenderers = [new()], eyesRenderers = [];
 }
+internal class AzazelSamBehaviour : SurvivalAzazelBehaviour { }
+internal class AzazelNathanBehaviour : SurvivalAzazelBehaviour { }
+internal class AzazelAprilBehaviour : SurvivalAzazelBehaviour { }
+internal class AzazelKaiBehaviour : SurvivalAzazelBehaviour { }
 internal class AzazelZaraBehaviour : SurvivalAzazelBehaviour
 {
     public Avatar humanAvatar = new() { name = "AzazelZaraHumanAvatar" };
@@ -229,7 +238,7 @@ namespace Devour.VRMAvatarMod.Rendering
             if (++rig.Attempts <= rig.Failures) throw new InvalidOperationException("Transient bind failure");
         }
         public bool Matches(CharacterLoader player) => player.animator == rig;
-        public void Animate(bool show) => rig.Visible = show;
+        public void Animate(bool show, bool grabbed = false) => rig.Visible = show;
         public void Hide() => rig.Visible = false;
         public void Dispose() => Hide();
     }

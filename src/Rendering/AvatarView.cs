@@ -79,7 +79,7 @@ internal sealed class AvatarView : IDisposable
         catch { Dispose(); throw; }
     }
 
-    public void Animate(bool show)
+    public void Animate(bool show, bool grabbed = false)
     {
         if (!show || !anchor || !animator || !poseRoot || !srcHip || !dstHip || !targetAvatar ||
             animator.avatar != sourceAvatar || (!preview && (!loader || !loader.hasLoadedOutfit)))
@@ -100,13 +100,17 @@ internal sealed class AvatarView : IDisposable
         springs?.Animate(dstHip.position, Time.deltaTime, !visible);
         face.Animate(loader, Time.deltaTime, !visible);
         dissolve?.Tick();
-        if (visible) return;
-        anchor.SetActive(true);
-        visible = true;
+        if (!visible)
+        {
+            anchor.SetActive(true);
+            visible = true;
+        }
+        else if (!grabbed) return;
+        // Execution events can restore individual skins without changing the rig.
         foreach (var part in parts)
         {
             if (!part || part.forceRenderingOff) continue;
-            suppressed.Add(part);
+            if (!grabbed || !suppressed.Contains(part)) suppressed.Add(part);
             part.forceRenderingOff = true;
         }
     }

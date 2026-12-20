@@ -81,12 +81,7 @@ internal static class SceneTests
         BodyFrame();
         Expect(BodyCount == 0 && !actor.Visible, "selection cannot cross a scene change");
         SceneBodies.Remember(local, catalog.Find("studio.test"));
-        var carrier = new SurvivalAzazelBehaviour();
-        Hook("Grab", carrier, local.entity);
-        Until(() => carrier.knockoutRagdoll.animator.Visible, BodyFrame);
-        Hook("Released", carrier);
-        Expect(BodyCount == 0 && !carrier.knockoutRagdoll.animator.Visible, "released ragdoll is removed");
-        SceneBodies.Clear();
+        CheckCaptures(catalog, local, Expect, Until);
 
         var scene = new Survival();
         var boss = new SurvivalAzazelBehaviour();
@@ -178,6 +173,140 @@ internal static class SceneTests
         CheckZara(Scan, Tick, Expect);
         World.World.Clear();
         check(errors.Count == 0, string.Join(", ", errors));
+    }
+
+    private static void CheckCaptures(Catalog catalog, CharacterLoader local, Action<bool, string> expect,
+        Action<Func<bool>, Action> until)
+    {
+        SceneBodies.Install();
+        var peer = new CharacterLoader { state = new() { Pointer = 9, PlayerId = "peer", ConnectionId = 42 } };
+        var model = catalog.Find("studio.test");
+        var carrier = new AzazelNathanBehaviour();
+        var doll = carrier.knockoutRagdoll;
+        void Tick() => SceneBodies.Animate();
+        void Pickup(SurvivalAzazelBehaviour owner, CharacterLoader victim) =>
+            Hook(HarmonyLib.Harmony.Patches[(owner.GetType(), "OnPlayerPickedUpEvent")].Name,
+                owner, owner.entity, victim.entity);
+        void Release(SurvivalAzazelBehaviour owner, CharacterLoader victim) =>
+            Hook("Released", owner, victim.entity);
+        void Knockout(SurvivalAzazelBehaviour owner, CharacterLoader victim) =>
+            Hook(HarmonyLib.Harmony.Patches[(owner.GetType(), "OnKnockoutEvent")].Name,
+                owner, owner.entity, victim.entity);
+        Hook("Capture", carrier, new BoltEntity(), peer.entity);
+        expect(BodyCount == 0, "unrelated carrier ignores pickup");
+        Pickup(carrier, peer);
+        Tick();
+        expect(BodyCount == 1 && !doll.animator.Visible, "spectator waits for remote selection");
+        SceneBodies.Remember(peer, model);
+        until(() => doll.animator.Visible, Tick);
+        Hook("Grab", carrier, peer.entity);
+        Knockout(carrier, peer);
+        Tick();
+        expect(BodyCount == 1 && doll.animator.Attempts == 1, "base, map and grab callbacks share one binding");
+        Time.unscaledTime += 18;
+        Tick();
+        doll.animator.gameObject.activeInHierarchy = false;
+        Tick();
+        expect(!doll.animator.Visible && BodyCount == 1, "execution hides without dropping player identity");
+        doll.animator.gameObject.activeInHierarchy = true;
+        Tick();
+        expect(doll.animator.Visible && doll.animator.Attempts == 1, "long capture resumes without rebuilding");
+        carrier.knockoutRagdoll = null;
+        Tick();
+        expect(doll.animator.Visible && BodyCount == 1, "null frame does not flash the outgoing skin");
+        doll.gameObject.activeInHierarchy = false;
+        Tick();
+        expect(!doll.animator.Visible && BodyCount == 1, "hidden outgoing body leaves no floating replacement");
+        doll.gameObject.activeInHierarchy = true;
+        carrier.knockoutRagdoll = doll;
+        Tick();
+        expect(doll.animator.Visible && doll.animator.Attempts == 1, "same ragdoll resumes after null frame");
+        var vent = carrier.knockoutRagdoll = new KnockoutRagdoll();
+        Tick();
+        expect(vent.animator.Visible && !doll.animator.Visible, "vent execution switches to new body immediately");
+        var old = vent.animator;
+        vent.animator = new Animator { isInitialized = false };
+        Tick();
+        expect(!old.Visible && vent.animator.Attempts == 0, "wait for replacement humanoid");
+        vent.animator.isInitialized = true;
+        Tick();
+        expect(vent.animator.Visible, "new animator binds without pickup");
+        vent.animator.avatar = new Avatar();
+        Tick();
+        expect(vent.animator.Attempts == 2, "avatar change replaces pose handles");
+        vent.renderers[0] = new SkinnedMeshRenderer();
+        Tick();
+        expect(vent.animator.BoundParts.Single() == vent.renderers[0], "same-size renderer swap is rebound");
+        vent.renderers[0].enabled = false;
+        Tick();
+        expect(!vent.animator.Visible, "hidden renderer hides replacement");
+        vent.renderers[0].enabled = true;
+        Tick();
+        expect(vent.animator.Visible && vent.animator.Attempts == 3, "re-enabled renderer resumes");
+        vent.animator = new Animator { Failures = 1 };
+        Tick();
+        Tick();
+        expect(!vent.animator.Visible && vent.animator.Attempts == 1, "execution retry is throttled");
+        Time.unscaledTime += .3f;
+        Tick();
+        expect(vent.animator.Visible, "execution recovers from transient failure");
+        Pickup(carrier, local);
+        Release(carrier, peer);
+        until(() => vent.animator.Visible, Tick);
+        expect(BodyCount == 1, "late release cannot clear next victim using the same model");
+        Release(carrier, local);
+        expect(BodyCount == 0 && !vent.animator.Visible, "release restores original body");
+
+        foreach (var owner in new SurvivalAzazelBehaviour[] { new(), new AzazelZaraBehaviour(),
+            new AzazelSamBehaviour(), new AzazelAprilBehaviour(), new AzazelKaiBehaviour() })
+        {
+            Pickup(owner, peer);
+            until(() => owner.knockoutRagdoll.animator.Visible, Tick);
+            owner.knockoutRagdoll.gameObject.activeInHierarchy = false;
+            Tick();
+            owner.knockoutRagdoll.gameObject.activeInHierarchy = true;
+            Tick();
+            expect(owner.knockoutRagdoll.animator.Visible, owner.GetType().Name + " resumes remote victim");
+            Release(owner, peer);
+            Knockout(owner, local);
+            until(() => owner.knockoutRagdoll.animator.Visible, Tick);
+            Release(owner, local);
+            expect(BodyCount == 0 && !owner.knockoutRagdoll.animator.Visible, owner.GetType().Name + " knockout-only release");
+        }
+        Knockout(carrier, peer);
+        until(() => vent.animator.Visible, Tick);
+        peer.entity.IsAttached = false;
+        Tick();
+        expect(BodyCount == 0 && !vent.animator.Visible, "victim disconnect releases the execution body");
+        peer.entity.IsAttached = true;
+        var stranger = new CharacterLoader();
+        Pickup(carrier, stranger);
+        Tick();
+        expect(!vent.animator.Visible, "unknown player does not inherit the previous outfit");
+        Release(carrier, stranger);
+        Pickup(carrier, peer);
+        until(() => vent.animator.Visible, Tick);
+        carrier.knockoutRagdoll = null;
+        Tick();
+        Time.unscaledTime += 16;
+        Tick();
+        expect(BodyCount == 0 && !vent.animator.Visible, "a stale outgoing body cannot renew its own lease");
+        var removed = new SurvivalAzazelBehaviour();
+        Pickup(removed, local);
+        until(() => removed.knockoutRagdoll.animator.Visible, Tick);
+        removed.Destroyed = true;
+        Tick();
+        expect(BodyCount == 0 && !removed.knockoutRagdoll.animator.Visible, "destroyed carrier releases the victim");
+        carrier.knockoutRagdoll = null;
+        Pickup(carrier, peer);
+        Time.unscaledTime += 16;
+        Tick();
+        expect(BodyCount == 0, "unresolved pickup expires");
+        Pickup(carrier, peer);
+        SceneManager.Handle++;
+        Tick();
+        expect(BodyCount == 0, "scene change ends capture even without a release event");
+        SceneBodies.Uninstall();
     }
 
     private static void CheckZara(Action scan, Action tick, Action<bool, string> expect)

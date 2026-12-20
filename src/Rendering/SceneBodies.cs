@@ -26,10 +26,18 @@ internal static class SceneBodies
                 var original = AccessTools.Method(type, method) ?? throw new MissingMethodException(method);
                 Hooks.Patch(original, postfix: new HarmonyMethod(typeof(SceneBodies), callback));
             }
-            catch (Exception e) { Plugin.Logger.LogWarning($"[Body] {method} unavailable: {e.GetType().Name}"); }
+            catch (Exception e) { Plugin.Logger.LogWarning($"[Body] {type.Name}.{method} unavailable: {e.GetType().Name}"); }
         }
 
-        After(typeof(SurvivalAzazelBehaviour), "OnPlayerPickedUpEvent", nameof(PickedUp));
+        // These maps declare their own pickup handlers. A derived handler can
+        // invoke the base handler too, so Grab is idempotent per carrier/victim.
+        foreach (var type in new[] { typeof(SurvivalAzazelBehaviour), typeof(AzazelZaraBehaviour),
+            typeof(AzazelSamBehaviour), typeof(AzazelNathanBehaviour), typeof(AzazelAprilBehaviour),
+            typeof(AzazelKaiBehaviour) })
+        {
+            After(type, "OnPlayerPickedUpEvent", nameof(Capture));
+            After(type, "OnKnockoutEvent", nameof(Capture));
+        }
         After(typeof(SurvivalAzazelBehaviour), "OnKnockoutGrabRagdollEvent", nameof(Grab));
         After(typeof(SurvivalAzazelBehaviour), "KnockoutSwitchRenderersBack", nameof(Released));
         After(typeof(CutsceneCharacterLoader), "LoadOutfit", nameof(Cutscene));
@@ -70,13 +78,13 @@ internal static class SceneBodies
     private static void Warn(string action, Exception e) =>
         Plugin.Logger.LogWarning($"[Body] {action}: {e.GetType().Name}");
 
-    private static void PickedUp(SurvivalAzazelBehaviour __instance, BoltEntity __0, BoltEntity __1)
+    private static void Capture(SurvivalAzazelBehaviour __instance, BoltEntity __0, BoltEntity __1)
     {
         try
         {
             if (__instance && __0 && __instance.entity == __0) Grab(__instance, __1);
         }
-        catch (Exception e) { Warn("pickup", e); }
+        catch (Exception e) { Warn("capture", e); }
     }
 
     private static void Grab(SurvivalAzazelBehaviour __instance, BoltEntity __0)
@@ -86,16 +94,21 @@ internal static class SceneBodies
             if (!__instance || !__0) return;
             CheckScene();
             int key = __instance.GetInstanceID();
-            var player = __0.GetComponent<CharacterLoader>();
-            Entry model = player ? choices.GetValueOrDefault(player.GetInstanceID())?.Model : null;
-            Replace(key, model, __instance, null, null);
+            if (bodies.TryGetValue(key, out var prior) && prior.SameGrab(__instance, __0)) return;
+            Remove(key);
+            bodies[key] = new Body(null, __instance, __0, null, null);
         }
         catch (Exception e) { Warn("grab", e); }
     }
 
-    private static void Released(SurvivalAzazelBehaviour __instance)
+    private static void Released(SurvivalAzazelBehaviour __instance, BoltEntity __0)
     {
-        try { if (__instance) Remove(__instance.GetInstanceID()); }
+        try
+        {
+            if (!__instance) return;
+            int key = __instance.GetInstanceID();
+            if (bodies.TryGetValue(key, out var body) && body.SameGrab(__instance, __0)) Remove(key);
+        }
         catch (Exception e) { Warn("release", e); }
     }
 
@@ -110,18 +123,12 @@ internal static class SceneBodies
                 string.IsNullOrEmpty(x.PlayerId) || x.PlayerId == id).ToArray();
             int match = BodyIdentity.Match(candidates.Select(x => (x.State, x.Connection)).ToArray(),
                 __1.Pointer, __1.ConnectionId);
-            Replace(__instance.GetInstanceID(), match < 0 ? null : candidates[match].Model,
-                null, __instance, __2);
+            int key = __instance.GetInstanceID();
+            Remove(key);
+            if (match >= 0 && candidates[match].Model is { } model)
+                bodies[key] = new Body(model, null, null, __instance, __2);
         }
         catch (Exception e) { Warn("cutscene", e); }
-    }
-
-    private static void Replace(int key, Entry model, SurvivalAzazelBehaviour enemy,
-        CutsceneCharacterLoader cutscene, Transform parent)
-    {
-        if (enemy && bodies.TryGetValue(key, out var prior) && prior.SameGrab(enemy, model)) return;
-        Remove(key);
-        if (model != null) bodies[key] = new Body(model, enemy, cutscene, parent);
     }
 
     private static void Remove(int key)
@@ -132,6 +139,7 @@ internal static class SceneBodies
     public static void Animate()
     {
         if (bodies.Count == 0) return;
+        CheckScene();
         foreach (var (key, body) in bodies.ToArray())
         {
             try { if (body.Update()) continue; }
@@ -154,61 +162,122 @@ internal static class SceneBodies
         Hooks.UnpatchSelf();
     }
 
-    private sealed class Body(Entry model, SurvivalAzazelBehaviour enemy,
+    private sealed class Body(Entry model, SurvivalAzazelBehaviour enemy, BoltEntity victim,
         CutsceneCharacterLoader cutscene, Transform parent) : IDisposable
     {
-        private readonly Task<Model> load = Task.Run(model.Load);
-        private readonly float deadline = Time.unscaledTime + 15;
+        private Task<Model> load = model == null ? null : Task.Run(model.Load);
+        private float deadline = Time.unscaledTime + 15;
+        private BindingRetry failure;
+        private KnockoutRagdoll doll;
+        private Avatar avatar;
         private float retry;
         private AvatarView view;
         private ModelAssets assets;
         private Animator rig;
         private SkinnedMeshRenderer[] skins;
 
-        public bool SameGrab(SurvivalAzazelBehaviour owner, Entry entry) =>
-            enemy == owner && entry == model && (!rig || (enemy.knockoutRagdoll && enemy.knockoutRagdoll.animator == rig));
+        public bool SameGrab(SurvivalAzazelBehaviour owner, BoltEntity player) =>
+            enemy == owner && victim == player;
+
+        private bool UpdateGrab()
+        {
+            if (!enemy || !victim || !victim.IsAttached) return false;
+            if (Time.unscaledTime > deadline && view == null) return false;
+            if (failure?.Waiting == true && load == null) return true;
+            // The pickup event can precede the next multiplayer roster update.
+            if (load == null)
+            {
+                var player = victim.GetComponent<CharacterLoader>();
+                if (!player || !choices.TryGetValue(player.GetInstanceID(), out var choice) ||
+                    player.state is not { } state || choice.State != state.Pointer ||
+                    choice.Connection != state.ConnectionId || choice.PlayerId != state.PlayerId ||
+                    choice.Model == null) return true;
+                load = Task.Run(choice.Model.Load);
+            }
+            if (!load.IsCompleted) return true;
+            var current = enemy.knockoutRagdoll;
+            // A controller handoff may clear the reference for a frame before
+            // the outgoing body actually leaves the shot. Never prolong its lease.
+            bool handingOff = !current;
+            if (handingOff && view != null && doll && Time.unscaledTime <= deadline) current = doll;
+            var next = current ? current.animator : null;
+            var renderers = current ? current.renderers : null;
+            if (!current || !current.gameObject.activeInHierarchy || !next || !next.gameObject.activeInHierarchy ||
+                !next.avatar || !next.avatar.isHuman || renderers == null || renderers.Length == 0)
+            {
+                view?.Hide();
+                return Time.unscaledTime <= deadline;
+            }
+
+            bool changed = doll != current || rig != next || avatar != next.avatar || skins?.Length != renderers.Length;
+            bool visible = false;
+            for (int i = 0; i < renderers.Length; ++i)
+            {
+                var part = renderers[i];
+                if (!changed && skins[i] != part) changed = true;
+                if (part && part.sharedMesh && part.enabled && part.gameObject.activeInHierarchy) visible = true;
+            }
+            if (changed)
+            {
+                view?.Dispose();
+                view = null;
+                doll = current;
+                rig = next;
+                avatar = next.avatar;
+                skins = renderers.ToArray();
+                failure = null;
+            }
+            if (!visible)
+            {
+                view?.Hide();
+                return Time.unscaledTime <= deadline;
+            }
+            if (failure?.Waiting == true) return true;
+            if (view == null && rig.isActiveAndEnabled && !rig.isInitialized) return true;
+            try
+            {
+                assets ??= new ModelAssets(load.GetAwaiter().GetResult());
+                view ??= new AvatarView(rig, skins, assets, sceneBody: true);
+                view.Animate(true, grabbed: true);
+                failure = null;
+                if (!handingOff) deadline = Time.unscaledTime + 15;
+            }
+            catch (Exception e)
+            {
+                view?.Dispose();
+                view = null;
+                if (load.IsFaulted || load.IsCanceled) load = null;
+                (failure ??= new()).Fail("[Body] Grab binding failed", e);
+            }
+            return true;
+        }
 
         public bool Update()
         {
-            if (!enemy && !cutscene) return false;
+            if (enemy is not null) return UpdateGrab();
+            if (!cutscene) return false;
             if (view == null)
             {
-                if (enemy && Time.unscaledTime > deadline)
-                {
-                    Plugin.Logger.LogWarning("[Body] Timed out waiting for humanoid and outfit.");
-                    return false;
-                }
                 if (!load.IsCompleted || Time.unscaledTime < retry) return true;
                 retry = Time.unscaledTime + .1f;
-                if (enemy)
-                {
-                    var doll = enemy.knockoutRagdoll;
-                    if (!doll || !doll.gameObject.activeInHierarchy || doll.renderers == null) return true;
-                    rig = doll.animator;
-                    skins = doll.renderers.ToArray();
-                }
-                else
-                {
-                    var root = parent ? parent : cutscene.transform;
-                    rig = root.GetComponentInParent<Animator>();
-                    if (!rig) rig = root.GetComponentInChildren<Animator>();
-                    if (!rig) rig = cutscene.GetComponentInParent<Animator>();
-                    if (!rig || rig.GetComponentInParent<CharacterLoader>()) return true;
-                    skins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
-                        .Where(x => x && x.GetComponentInParent<Animator>() == rig).ToArray();
-                }
-                if (!rig || !rig.avatar || !rig.isHuman || (cutscene && !rig.isInitialized) ||
+                var root = parent ? parent : cutscene.transform;
+                rig = root.GetComponentInParent<Animator>();
+                if (!rig) rig = root.GetComponentInChildren<Animator>();
+                if (!rig) rig = cutscene.GetComponentInParent<Animator>();
+                if (!rig || rig.GetComponentInParent<CharacterLoader>()) return true;
+                skins = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                    .Where(x => x && x.GetComponentInParent<Animator>() == rig).ToArray();
+                if (!rig.avatar || !rig.isHuman || !rig.isInitialized ||
                     !skins.Any(x => x && x.sharedMesh &&
                     x.enabled && x.gameObject.activeInHierarchy)) return true;
                 assets = new ModelAssets(load.GetAwaiter().GetResult());
                 view = new AvatarView(rig, skins, assets, sceneBody: true);
             }
             if (!rig) return false;
-            if (enemy && (!enemy.knockoutRagdoll || enemy.knockoutRagdoll.animator != rig)) return false;
             if (!rig.gameObject.activeInHierarchy)
             {
                 view.Hide();
-                return cutscene;
+                return true;
             }
             view.Animate(skins.Any(x => x && x.enabled && x.gameObject.activeInHierarchy));
             return true;
@@ -216,7 +285,7 @@ internal static class SceneBodies
 
         public void Dispose()
         {
-            if (assets == null)
+            if (assets == null && load != null)
                 _ = load.ContinueWith(t => { _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
             view?.Dispose();
             assets?.Dispose();

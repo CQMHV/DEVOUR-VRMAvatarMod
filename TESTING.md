@@ -12,6 +12,7 @@ Earlier builds passed a two-player test of player avatars. The final build still
 
 1. Start with an empty Models directory. Add two authorized VRM 1.0 models on both PCs and refresh.
 2. Equip different models, swap hosts, change scenes, revive and reconnect. Check F5, emotes, pickups and defeat scenes.
+   - Watch a teammate get grabbed with F5 off. Check the Slaughterhouse floor and vent executions, including the transition to purgatory. Repeat in the Town, Inn, Manor, Carnival, Farmhouse and Asylum. Swap victims and host roles. The outfit should stay with the visible victim until release, without a flash of the original outfit or a duplicate after revival.
 3. Test separate boss and minion choices, missing files and the F6 reset on returning to the lobby. Check the depth toggle across a restart.
    - At the Inn, watch Zara vomit in the cave. Check that the equipped boss bends with her, that no original body or holiday hat overlaps it at any distance, and that the spider appears without a VRM when she transforms.
    - Kill a humanoid demon with UV while a second demon wears the same VRM. Check the fall, resting pose and despawn from both clients. Only the dying actor should dissolve. Watch the hair, tail and transparent edges for incomplete clipping or a flash of the original mesh. Check reverse dissolve and respawn for restored colors and depth.
