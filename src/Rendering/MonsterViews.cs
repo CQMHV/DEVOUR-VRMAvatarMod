@@ -38,8 +38,10 @@ internal sealed class MonsterViews : IDisposable
         try
         {
             if (Input.GetKeyDown(KeyCode.F6)) Toggle();
-            if (Time.unscaledTime < nextScan && !bosses.LoadCompleted && !demons.LoadCompleted && (!survival || (!bosses.Ready && !demons.Ready) ||
-                survival.m_activeEnding == roots.Ending)) return;
+            // Poll only the director references between scans. A newly spawned
+            // intro actor must not wait for another world-wide object search.
+            if (Time.unscaledTime < nextScan && !bosses.LoadCompleted && !demons.LoadCompleted &&
+                (!survival || (!bosses.Ready && !demons.Ready) || SceneRoots.Read(survival) == roots)) return;
             nextScan = Time.unscaledTime + .75f;
             bool running = BoltNetwork.IsRunning;
             bool guest = running && !BoltNetwork.IsSinglePlayer && !BoltNetwork.IsServer;

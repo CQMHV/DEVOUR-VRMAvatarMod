@@ -96,6 +96,15 @@ internal static class SceneTests
         var inmate = new Animator { avatar = new Avatar { name = "InmateLPAvatar" } };
         scene.m_MollyIntro = new Survival { m_Inmate = new GameObject { Rigs = [inmate] } };
         Until(() => boss.animator.Attempts > 0 && inmate.Visible, Tick);
+        var intro = new Animator { avatar = new Avatar { name = "AzazelAprilAvatar" } };
+        scene.m_ManorIntro = new Survival { m_IntroApril = new GameObject { Rigs = [intro] } };
+        Time.unscaledTime += .02f;
+        Tick();
+        Expect(intro.Visible, "dynamic intro binds before the next scan");
+        scene.m_ManorIntro.m_IntroApril = null;
+        Tick();
+        Expect(!intro.Visible && inmate.Visible, "removed intro actor releases independently");
+        Expect(boss.animator.Attempts == 1, "intro change respects boss retry delay");
         Time.unscaledTime += 1;
         Tick();
         Expect(boss.animator.Visible, "live monster recovers");

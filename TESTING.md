@@ -2,6 +2,8 @@
 
 Run ./build.ps1 -TestsOnly in PowerShell 7 with .NET 9. Tests generate fixtures in a temporary directory. No game or avatar download is required.
 
+The scene tests run the production player and monster managers with simulated Unity objects, network state and time. They exercise failed bindings, delayed intros, cutscene visibility, owner removal, connection reuse and scene cleanup. Rendering, native pose handles and game callbacks still need live checks.
+
 ## Live checklist
 
 - In a two-player lobby and match, alternate sustained A, I, U, E and O sounds at similar volume. Check that the mouth changes shape on the remote avatar and in local F5 view. Speak different vowels simultaneously to check isolation. Repeat after an emote or reconnect. Verify push-to-talk release and local mute close the correct mouth. Confirm blinks still work during speech and preview and monster models stay silent.
