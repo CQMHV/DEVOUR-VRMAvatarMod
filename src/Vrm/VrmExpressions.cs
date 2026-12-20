@@ -14,6 +14,7 @@ internal sealed partial class VrmReader
     {
         if (vrm.TryGetProperty("expressions", out var all) && all.TryGetProperty("preset", out var presets))
             ReadPresets(presets);
+        BindNamedShapes();
     }
 
     private void ReadPresets(JsonElement presets)
@@ -38,6 +39,60 @@ internal sealed partial class VrmReader
                 if (!expressions.TryGetValue(node, out var list)) expressions[node] = list = new();
                 list.Add(new Bind(preset, index, weight, binary));
             }
+        }
+    }
+
+    private static readonly Dictionary<string, (Preset Key, int Rank)> Named = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["vrc.blink"] = (Preset.Blink, 1), ["まばたき"] = (Preset.Blink, 2),
+        ["vrc.v_aa"] = (Preset.Aa, 1), ["あ"] = (Preset.Aa, 2),
+        ["vrc.v_ih"] = (Preset.Ih, 1), ["い"] = (Preset.Ih, 2),
+        ["vrc.v_ou"] = (Preset.Ou, 1), ["う"] = (Preset.Ou, 2),
+        ["vrc.v_e"] = (Preset.Ee, 1), ["え"] = (Preset.Ee, 2),
+        ["vrc.v_oh"] = (Preset.Oh, 1), ["お"] = (Preset.Oh, 2)
+    };
+
+    private void BindNamedShapes()
+    {
+        // Pick a naming convention per expression across the whole avatar.
+        var best = new Dictionary<Preset, int>();
+        int total = 0;
+        foreach (var list in expressions.Values)
+            foreach (var bind in list)
+            {
+                ++total;
+                best[bind.Preset is Preset.Left or Preset.Right ? Preset.Blink : bind.Preset] = 0;
+            }
+        if (best.Count == 6) return;
+        var candidates = new List<(int Node, Bind Bind, int Rank)>();
+        foreach (var instance in instances)
+        {
+            var mesh = At(root.GetProperty("meshes"), instance.Mesh);
+            if (!mesh.TryGetProperty("extras", out var extra) || extra.ValueKind != JsonValueKind.Object ||
+                !extra.TryGetProperty("targetNames", out var names) || names.ValueKind != JsonValueKind.Array) continue;
+            int limit = names.GetArrayLength();
+            foreach (var primitive in mesh.GetProperty("primitives").EnumerateArray())
+                limit = primitive.TryGetProperty("targets", out var targets) && targets.ValueKind == JsonValueKind.Array
+                    ? Math.Min(limit, targets.GetArrayLength()) : 0;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int index = -1;
+            foreach (var item in names.EnumerateArray())
+            {
+                if (++index >= limit) break;
+                if (item.ValueKind != JsonValueKind.String) continue;
+                string name = item.GetString();
+                if (!Named.TryGetValue(name, out var choice) || !seen.Add(name)) continue;
+                if (best.TryGetValue(choice.Key, out int rank) && rank < choice.Rank) continue;
+                best[choice.Key] = choice.Rank;
+                candidates.Add((instance.Node, new Bind(choice.Key, index, 1, false), choice.Rank));
+            }
+        }
+        foreach (var (node, bind, rank) in candidates)
+        {
+            if (rank != best[bind.Preset]) continue;
+            Require(++total <= 1024, "Too many expression bindings");
+            if (!expressions.TryGetValue(node, out var list)) expressions[node] = list = new();
+            list.Add(bind);
         }
     }
 

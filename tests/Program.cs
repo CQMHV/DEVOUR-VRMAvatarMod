@@ -201,10 +201,42 @@ try
                   "indices":{"bufferView":1,"byteOffset":1,"componentType":5121},"values":{"bufferView":2}}}
                 """));
         }
+        FaceShape[] Named(string names, string keep = null) => Changed(j =>
+        {
+            AddFace(j);
+            var presets = j["extensions"]["VRMC_vrm"]["expressions"]["preset"].AsObject();
+            if (keep != "both")
+            {
+                if (keep != "blink") presets.Remove("blink");
+                if (keep != "aa") presets.Remove("aa");
+            }
+            j["meshes"][0]["extras"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["targetNames"] = System.Text.Json.Nodes.JsonNode.Parse(names)
+            };
+        }).Groups[0].Shapes;
         var expressions = Changed(AddFace).Groups[0].Shapes;
         Require(expressions.Length == 2 && expressions[0].Key == Preset.Blink && expressions[0].Binary &&
             expressions[0].Weight == .75f && expressions[0].Positions[3] == -1, "sparse mirrored blink");
         Require(expressions[1].Key == Preset.Aa && expressions[1].Normals != null, "VRM mouth");
+        var standard = Named("""["vrc.v_aa","vrc.blink"]""", "both");
+        Require(standard.Length == 2 && standard[0].Binary && standard[1].Normals != null,
+            "VRM beats named shapes");
+        var vrc = Named("""["まばたき","VRC.BLINK"]""");
+        Require(vrc.Single().Key == Preset.Blink && vrc[0].Normals != null, "VRC beats MMD blink");
+        var vowel = Named("""["あ","vrc.v_aa"]""");
+        Require(vowel.Single().Key == Preset.Aa && vowel[0].Normals != null, "one VRC vowel beats MMD");
+        var separate = Named("""["い","vrc.v_ou"]""");
+        Require(separate.Length == 2 && separate[0].Key == Preset.Ih && separate[1].Key == Preset.Ou,
+            "each vowel has its own naming priority");
+        var partial = Named("""["vrc.v_e","お"]""", "aa");
+        Require(partial.Select(x => x.Key).SequenceEqual(new[] { Preset.Aa, Preset.Ee, Preset.Oh }),
+            "partial VRM expression set keeps other named vowels");
+        var mmd = Named("""["まばたき","あ"]""");
+        Require(mmd.Length == 2 && mmd[0].Key == Preset.Blink && mmd[1].Key == Preset.Aa, "MMD face");
+        var mixed = Named("""["まばたき","vrc.v_oh"]""", "blink");
+        Require(mixed.Length == 2 && mixed[0].Binary && mixed[1].Key == Preset.Oh, "independent mouth fallback");
+        Require(Named("""[null,"unknown","vrc.blink"]""").Length == 0, "skip missing and invalid targets");
         Bad(j => { AddFace(j); j["accessors"][7]["sparse"]["indices"]["byteOffset"] = 3; }, "bad sparse index range");
         Finish Material(string mode, string toon = null) => Changed(j =>
         {
