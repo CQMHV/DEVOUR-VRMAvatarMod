@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Host boundaries for the production scene managers. No Unity installation required.
+using Devour.VRMAvatarMod.Models;
+using Photon.Bolt;
+using UnityEngine;
+using UObject = UnityEngine.Object;
+
+namespace UnityEngine
+{
+    internal class Object
+    {
+        public static readonly List<Object> World = new();
+        public static T[] FindObjectsOfType<T>() => World.Where(o => o).OfType<T>().ToArray();
+        public static T FindObjectOfType<T>() => FindObjectsOfType<T>().FirstOrDefault();
+        private static int next;
+        private readonly int id = ++next;
+        public int GetInstanceID() => id;
+        public bool Destroyed { get; set; }
+        public static implicit operator bool(Object instance) => instance != null && !instance.Destroyed;
+        public string name { get; set; }
+    }
+    internal class GameObject : Object
+    {
+        public bool activeInHierarchy = true;
+        public Animator[] Rigs = [];
+        public T[] GetComponentsInChildren<T>(bool inactive) => Rigs.OfType<T>().ToArray();
+    }
+    internal class Behaviour : Object
+    {
+        public GameObject gameObject = new();
+        public bool isActiveAndEnabled => gameObject.activeInHierarchy;
+        public Animator Owner { get; set; }
+        public T GetComponentInParent<T>(bool inactive = false) where T : class => Owner as T;
+    }
+    internal class Transform : Behaviour
+    {
+        public T GetComponentInChildren<T>() where T : class => Owner as T;
+        public T[] GetComponentsInChildren<T>(bool inactive) => Owner.GetComponentsInChildren<T>(inactive);
+    }
+    internal class Avatar : Object { public bool isHuman = true; }
+    internal class Animator : Behaviour
+    {
+        public Avatar avatar = new();
+        public bool isHuman => avatar.isHuman;
+        public bool isInitialized = true;
+        public int Failures, Attempts;
+        public bool Visible;
+        public T[] GetComponentsInChildren<T>(bool inactive) =>
+            new Renderer[] { new SkinnedMeshRenderer { Owner = this } }.OfType<T>().ToArray();
+    }
+    internal class Renderer : Behaviour { public bool enabled = true; }
+    internal class MeshRenderer : Renderer { }
+    internal class SkinnedMeshRenderer : Renderer { public bool sharedMesh = true; }
+    internal static class Time { public static float unscaledTime; }
+    internal enum KeyCode { F6 }
+    internal static class Input { public static bool GetKeyDown(KeyCode key) => false; }
+    internal static class Screen { public const int width = 1920; }
+    internal record struct Rect(float X, float Y, float W, float H);
+    internal static class GUI { public static void Box(Rect area, string text) { } }
+}
+
+namespace UnityEngine.SceneManagement
+{
+    internal static class SceneManager
+    {
+        public static int Handle = 0;
+        public static Scene GetActiveScene() => new(Handle);
+        internal record struct Scene(int handle);
+    }
+}
+
+namespace Photon.Bolt
+{
+    internal class BoltEntity : UObject
+    {
+        public bool HasControl { get; set; }
+        public bool IsAttached = true;
+        public BoltEntity NetworkId => this;
+        public ulong PackedValue = 1;
+        public CharacterLoader Loader { get; set; }
+        public T GetComponent<T>() where T : class => Loader as T;
+    }
+    internal class IPlayerState
+    {
+        public nint Pointer = 1;
+        public int ConnectionId = 7;
+        public string PlayerId = "player";
+    }
+    internal class BoltNetwork
+    {
+        public static bool IsRunning => true;
+        public static bool IsSinglePlayer => false;
+        public static bool IsServer => true;
+        public static BoltNetwork Server => null;
+        public nint Pointer => 0;
+    }
+}
+
+namespace HarmonyLib
+{
+    internal class Harmony
+    {
+        public Harmony(string name) { }
+        public void Patch(object original, HarmonyMethod postfix) { }
+        public void UnpatchSelf() { }
+    }
+    internal record HarmonyMethod(Type Type, string Name);
+    internal static class AccessTools { public static object Method(Type type, string name) => null; }
+}
+
+internal class CharacterLoader : Behaviour
+{
+    public IPlayerState state = new();
+    public BoltEntity entity = new();
+    public CharacterLoader behaviour => this;
+    public bool hasLoadedOutfit = true, hipsTransform = true;
+    public Animator animator = new();
+    public SkinnedMeshRenderer[] skinnedMeshRenderers = [new()];
+    public SkinnedMeshRenderer[] renderers => skinnedMeshRenderers;
+    public CharacterLoader() => entity.Loader = this;
+}
+internal class CutsceneCharacterLoader : Behaviour { public Transform transform = new() { Owner = new() }; }
+internal class SurvivalAzazelBehaviour : Behaviour
+{
+    public Animator animator = new();
+    public BoltEntity entity = new();
+    public CharacterLoader knockoutRagdoll = new();
+    public SkinnedMeshRenderer[] bodyRenderers = [new()], eyesRenderers = [];
+}
+internal class SurvivalDemonBehaviour : Behaviour
+{
+    public Animator animator = new();
+    public SkinnedMeshRenderer[] bodyRenderers = [new()], eyesRenderers = [];
+    public MeshRenderer horn1Renderer = new(), horn2Renderer = new();
+}
+internal class SurvivalLobbyController : Behaviour { public bool m_SurvivalPlayer => true; }
+internal class JumpScare : Behaviour { }
+internal class Survival : Behaviour
+{
+    public GameObject m_activeEnding { get; set; }
+    public bool m_endingPlaying => m_activeEnding;
+    public JumpScare[] azazelJumpScares = [], crawlerJumpScares = [], hidingJumpScares = [];
+    public Survival m_AnnaIntro { get; set; }
+    public Survival m_MollyIntro { get; set; }
+    public Survival m_TownIntro { get; set; }
+    public Survival m_SlaughterhouseIntro { get; set; }
+    public Survival m_ManorIntro { get; set; }
+    public Survival m_CarnivalIntro { get; set; }
+    public GameObject introAnna { get; set; }
+    public GameObject m_Molly { get; set; }
+    public GameObject m_Inmate { get; set; }
+    public GameObject m_SaloonGhost { get; set; }
+    public GameObject m_IntroNathan { get; set; }
+    public GameObject m_IntroApril { get; set; }
+    public GameObject m_IntroKai { get; set; }
+}
+
+namespace Devour.VRMAvatarMod
+{
+    internal static class Plugin
+    {
+        public static MonsterOutfits Monsters => new("studio.test", "studio.test");
+        public static TestLogger Logger { get; } = new();
+        internal class TestLogger { public void LogWarning(string message) { } }
+    }
+}
+
+namespace Devour.VRMAvatarMod.Multiplayer
+{
+    internal static class BoltChannel
+    {
+        private static readonly AvatarProtocol Room = new(true, Guid.NewGuid());
+        public static AvatarProtocol Tick(float now, string active, CharacterLoader[] players, CharacterLoader local)
+        {
+            Room.HostTick(new HashSet<nint>(), new Dictionary<ulong, nint> { [1] = 0 }, active, default, now, (_, _) => { });
+            return Room;
+        }
+    }
+}
+
+namespace Devour.VRMAvatarMod.Rendering
+{
+    internal sealed class ModelAssets : IDisposable
+    {
+        public ModelAssets(Model model) { }
+        public bool IsUsable { get; private set; } = true;
+        public void Dispose() => IsUsable = false;
+    }
+    internal sealed class AvatarView : IDisposable
+    {
+        private readonly Animator rig;
+        public AvatarView(CharacterLoader player, ModelAssets assets) : this(player.animator, player.skinnedMeshRenderers, assets) { }
+        public AvatarView(Animator rig, SkinnedMeshRenderer[] skins, ModelAssets assets,
+            bool sceneBody = false, Renderer[] accessories = null)
+        {
+            this.rig = rig;
+            if (++rig.Attempts <= rig.Failures) throw new InvalidOperationException("Transient bind failure");
+        }
+        public bool Matches(CharacterLoader player) => player.animator == rig;
+        public void Animate(bool show) => rig.Visible = show;
+        public void Hide() => rig.Visible = false;
+        public void Dispose() => Hide();
+    }
+}

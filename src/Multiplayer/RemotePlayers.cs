@@ -84,7 +84,7 @@ internal sealed class RemotePlayers : IDisposable
         private Task<Model> pending = Task.Run(entry.Load);
         private ModelAssets assets;
         private AvatarView view;
-        private bool failed;
+        private BindingRetry retry;
 
         public bool Matches(CharacterLoader target, Entry model) =>
             player && player == target && model == entry &&
@@ -92,7 +92,7 @@ internal sealed class RemotePlayers : IDisposable
 
         public void Animate()
         {
-            if (failed || pending is { IsCompleted: false }) return;
+            if (retry?.Waiting == true || pending is { IsCompleted: false }) return;
             try
             {
                 if (!player || !player.isActiveAndEnabled || !player.hasLoadedOutfit ||
@@ -104,19 +104,36 @@ internal sealed class RemotePlayers : IDisposable
                 }
                 if (view == null)
                 {
-                    assets = new ModelAssets(pending.GetAwaiter().GetResult());
-                    pending = null;
+                    if (!player.behaviour.animator.isInitialized || !player.hipsTransform ||
+                        player.skinnedMeshRenderers is not { Length: > 0 }) return;
+                    if (assets == null)
+                    {
+                        if (pending == null)
+                        {
+                            pending = Task.Run(entry.Load);
+                            return;
+                        }
+                        var load = pending;
+                        pending = null;
+                        assets = new ModelAssets(load.GetAwaiter().GetResult());
+                    }
                     view = new AvatarView(player, assets);
                 }
                 bool show = view.Matches(player) && player.skinnedMeshRenderers.Any(
                     part => part && part.enabled && part.gameObject.activeInHierarchy);
                 view.Animate(show);
+                if (show) retry = null;
             }
             catch (Exception error)
             {
-                failed = true;
-                Dispose();
-                Plugin.Logger.LogWarning("[Sync] Cannot display peer: " + error.GetType().Name);
+                view?.Dispose();
+                view = null;
+                if (assets != null && !assets.IsUsable)
+                {
+                    assets.Dispose();
+                    assets = null;
+                }
+                (retry ??= new()).Fail("[Sync] Cannot display peer", error);
             }
         }
 

@@ -143,6 +143,7 @@ try
         File.WriteAllText(metadata, """{"id":"studio.test","model":"item.vrm"}""");
         var catalog = Catalog.Scan(folder);
         SyncTests.Run(catalog, Require);
+        SceneTests.Run(catalog, Require);
         var entry = catalog.Find("studio.test");
         Require(entry?.Load().Info.Id == "studio.test", "explicit package ID");
         File.WriteAllText(metadata, """{"id":"studio.updated"}""");
