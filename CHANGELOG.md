@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.1.0]
+
+### Voice and expressions
+
+- Local and remote avatars estimate five vowel shapes from DEVOUR voice chat. No extra microphone or network setup is required.
+- Avatars without standard VRM blink or vowel bindings can use matching VRChat or MMD shapes.
+
+### Monsters and cutscenes
+
+- Boss and minion outfits now carry into recognized humanoid intros, jump scares and endings.
+- Monster avatars follow visible bodies through death and ragdoll transitions. Each avatar mirrors the game's dissolve effect independently when the original shader is available.
+- Fixed cases where cutscene outfits disappeared, late intro actors missed their outfits or temporary loading errors prevented remote players and monsters from appearing in VRM.
+
+### Install or update
+
+Close DEVOUR. To update from 1.0.0, replace only **BepInEx/plugins/Devour.VRMAvatarMod/Devour.VRMAvatarMod.dll**. Keep your models and settings. For a first install, follow **README.txt** in the Windows x64 ZIP. Install BepInEx 6 Unity IL2CPP separately and supply your own VRM 1.0 models.
+
+### Test coverage
+
+331 offline checks passed. Live multiplayer lip sync, cinematic timing, ragdoll motion and dissolve rendering still need [in-game testing](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/blob/v1.1.0/TESTING.md).
+
 ## [1.0.0]
 
 ### Play

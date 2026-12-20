@@ -2,11 +2,11 @@
 
 [简体中文](README.zh-CN.md) · [Player guide](docs/Play.txt) · [Model format](docs/Models.md) · [Compatibility](docs/Compatibility.md) · [Changelog](CHANGELOG.md) · [Attribution](NOTICE.md)
 
-**1.0.0 · Bring your own self-contained VRM 1.0 model.** Install the loader separately.
+**1.1.0 · Bring your own self-contained VRM 1.0 model.** Install the loader separately.
 
 Wear a VRM 1.0 avatar in DEVOUR on Windows x64. Preview models in **Appearance → VRM**, equip one, and press **F5** during gameplay to switch between first and third person. Unity Humanoid drives the body, with automatic blinking and SpringBone motion.
 
-## Facial animation in development builds
+## Facial animation
 
 The mod estimates five vowel shapes (`aa`, `ih`, `ou`, `ee`, `oh`) from the spectrum of DEVOUR voice chat. Loudness controls how far the mouth opens. It analyzes the game's capture buffer for your avatar and each remote player's own playback for theirs. It does not open a separate microphone, save audio, send extra network messages or use Discord audio.
 
@@ -18,7 +18,9 @@ In Appearance → VRM, cycle 对象 · 玩家 to 主怪 (boss) or 小怪 (minion
 
 Only humanoid enemies with matching local files are eligible. Material effects may differ. The network shares IDs only.
 
-Development builds apply the same boss and minion selections to recognized humanoid actors in intros, jump scares and victory or defeat scenes. Nonhuman forms such as spiders keep their original models. Cinematic playback still needs in-game verification.
+Your boss and minion selections also apply to recognized humanoids in intros, jump scares and victory or defeat scenes. Nonhuman forms such as spiders keep their original models.
+
+During death animations the mod follows the visible skeleton and mirrors the game's dissolve effect when available. Ragdoll motion, transparent edges and cinematic timing still need in-game verification.
 
 ## Install on Windows x64
 

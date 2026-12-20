@@ -25,6 +25,10 @@ Tested loader: BepInEx-Unity.IL2CPP-win-x64 6.0.0-be.794
 6. For co-op, install the mod on the host and participating PCs. Copy the
    same models to each PC separately. Only IDs are shared. Missing models
    appear as the original characters.
+7. Use in-game voice chat to animate supported mouths automatically.
+   Monster outfits also apply to recognized humanoids in cutscenes.
+
+To update from 1.0.0, close DEVOUR and replace only the DLL in step 3.
 
 To uninstall, close DEVOUR and remove the plugin DLL shown in step 3.
 Keep your models. For troubleshooting see docs/Compatibility.md on GitHub.
@@ -50,5 +54,9 @@ Keep your models. For troubleshooting see docs/Compatibility.md on GitHub.
    回到大厅后重置，不影响玩家外观。
 6. 联机时房主和参与换装的玩家都要装模组，各自放好相同的模型文件。
    联机只同步模型 ID，缺少文件时显示原版。
+7. 使用游戏内语音时，支持口型的模型会自动动嘴。过场中能识别的
+   人形怪物也会沿用本局换装。
+
+从 1.0.0 升级时，退出游戏，只需替换英文第 3 步所列的 DLL。
 
 卸载时退出游戏，删除英文第 3 步所列的插件 DLL 即可。个人模型可保留。
