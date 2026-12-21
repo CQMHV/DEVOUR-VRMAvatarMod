@@ -33,7 +33,7 @@ internal readonly record struct SpringObstacle(Vector3 A, Vector3 B, float Radiu
 
 internal static class SpringSolver
 {
-    private static Vector3 Direction(Vector3 delta, Vector3 rest)
+    internal static Vector3 Direction(Vector3 delta, Vector3 rest)
     {
         float squared = delta.LengthSquared();
         return squared > 1e-12f && float.IsFinite(squared) ? delta / MathF.Sqrt(squared) : rest;
@@ -48,6 +48,12 @@ internal static class SpringSolver
         float inertia = (1f - segment.Drag) * seconds / lastSeconds;
         var next = current + (current - previous) * inertia +
             (rest * segment.Stiffness + segment.Gravity) * (seconds * scale);
+        return Constrain(segment, head, rest, length, next, scale, obstacles);
+    }
+
+    public static Vector3 Constrain(in SpringSegment segment, Vector3 head, Vector3 rest, float length,
+        Vector3 next, float scale, SpringObstacle[] obstacles)
+    {
         next = head + Direction(next - head, rest) * length;
         foreach (int index in segment.Colliders)
         {

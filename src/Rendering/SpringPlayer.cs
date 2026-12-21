@@ -25,6 +25,7 @@ internal sealed class SpringPlayer
     private readonly Transform[] nodes;
     private readonly SpringObstacle[] obstacles;
     private readonly float scale;
+    private Point?[] goals;
     private Vector3 lastHip;
     private float lastSeconds;
 
@@ -54,9 +55,32 @@ internal sealed class SpringPlayer
         }
     }
 
+    public int Count => states.Length;
+    public Vector3 Head(int i) => states[i].Head.position;
+    public Vector3 Tail(int i) => nodes[rig.Segments[i].Tail].position;
+    public SpringPull Grab(int i) => new(rig.Segments, i);
+
+    public void Pull(SpringPull pull, Point target)
+    {
+        goals ??= new Point?[states.Length];
+        pull.Points[0] = ToPoint(Head(pull.Path[0]));
+        for (int j = 0; j < pull.Path.Length; j++)
+        {
+            int index = pull.Path[j];
+            pull.Lengths[j] = states[index].Length;
+            pull.Points[j + 1] = ToPoint(Tail(index));
+        }
+        pull.Solve(target);
+        for (int j = 0; j < pull.Path.Length; j++) goals[pull.Path[j]] = pull.Points[j + 1];
+    }
+
     public void Animate(Vector3 hip, float seconds, bool firstFrame)
     {
-        if (seconds <= 0) return;
+        if (seconds <= 0)
+        {
+            if (goals != null) Array.Clear(goals);
+            return;
+        }
         bool reset = firstFrame || lastSeconds <= 0 || seconds > .15f || (lastHip - hip).sqrMagnitude > 1f;
         lastHip = hip;
         seconds = Math.Clamp(seconds, .001f, .05f);
@@ -77,6 +101,14 @@ internal sealed class SpringPlayer
             var initial = state.Parent.rotation * state.LocalRotation;
             var axis = initial * state.Axis;
             var head = ToPoint(state.Head.position);
+            if (goals?[i] is Point goal)
+            {
+                goals[i] = null;
+                var held = SpringSolver.Constrain(rig.Segments[i], head, ToPoint(axis), state.Length, goal, scale, obstacles);
+                state.Previous = state.Current = state.Store(held);
+                state.Head.rotation = Quaternion.FromToRotation(axis, ToUnity(held - head)) * initial;
+                continue;
+            }
             if (reset)
             {
                 state.Head.localRotation = state.LocalRotation;
