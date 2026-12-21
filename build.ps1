@@ -4,7 +4,9 @@ param(
     [string]$GameRoot = $env:DEVOUR_ROOT,
     [string]$Artifacts = (Join-Path $PSScriptRoot 'artifacts'),
     [switch]$TestsOnly,
-    [switch]$Package
+    [switch]$Package,
+    [string]$LocalizationApiPath,
+    [string]$SettingsMenuPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,7 +26,16 @@ if (!$GameRoot) { throw 'Use -GameRoot with your DEVOUR install or set DEVOUR_RO
 $game = (Resolve-Path -LiteralPath $GameRoot).Path
 if (!(Test-Path -LiteralPath (Join-Path $game 'DEVOUR.exe'))) { throw 'DEVOUR.exe not found.' }
 $bep = Join-Path $game 'BepInEx'
-Invoke-DotNetBuild 'src/Devour.VRMAvatarMod.csproj' @("-p:BepRoot=$bep")
+$buildOptions = @("-p:BepRoot=$bep")
+if ($LocalizationApiPath) {
+    $api = (Resolve-Path -LiteralPath $LocalizationApiPath).Path
+    $buildOptions += "-p:LocalizationApiPath=$api"
+}
+if ($SettingsMenuPath) {
+    $menu = (Resolve-Path -LiteralPath $SettingsMenuPath).Path
+    $buildOptions += "-p:SettingsMenuPath=$menu"
+}
+Invoke-DotNetBuild 'src/Devour.VRMAvatarMod.csproj' $buildOptions
 if (!$Package) { return }
 $version = ([xml](Get-Content -LiteralPath "$PSScriptRoot/Directory.Build.props" -Raw)).Project.PropertyGroup.Version
 $notes = & "$PSScriptRoot/Get-ReleaseNotes.ps1" -Version $version
@@ -34,6 +45,7 @@ $zipPath = Join-Path $out "DEVOUR-VRMAvatarMod-$version-win-x64.zip"
 $plugin = 'BepInEx/plugins/Devour.VRMAvatarMod'
 $files = [ordered]@{
     "$plugin/Devour.VRMAvatarMod.dll" = Join-Path $Artifacts 'bin/Devour.VRMAvatarMod/release/Devour.VRMAvatarMod.dll'
+    "$plugin/Devour.VRMAvatarMod.Localization.json" = Join-Path $Artifacts 'bin/Devour.VRMAvatarMod/release/Devour.VRMAvatarMod.Localization.json'
     "$plugin/LICENSE" = Join-Path $PSScriptRoot 'LICENSE'
     'README.txt' = Join-Path $PSScriptRoot 'docs/Play.txt'
 }

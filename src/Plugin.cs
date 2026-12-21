@@ -3,11 +3,15 @@ using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
+using Devour.LocalizationAPI;
+using Devour.ModSettingsMenu;
 using UnityEngine;
 
 namespace Devour.VRMAvatarMod;
 
 [BepInPlugin(ModInfo.Id, ModInfo.Title, ModInfo.Version)]
+[BepInDependency(LocalizationApi.PluginId, BepInDependency.DependencyFlags.HardDependency)]
+[BepInDependency(SettingsMenu.PluginId, BepInDependency.DependencyFlags.HardDependency)]
 [BepInProcess("DEVOUR.exe")]
 public sealed class Plugin : BasePlugin
 {
@@ -15,30 +19,63 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<string> Selection { get; private set; }
     internal static ConfigEntry<string> Boss { get; private set; }
     internal static ConfigEntry<string> Demon { get; private set; }
-    internal static MonsterOutfits Monsters => new(Boss.Value, Demon.Value);
+    internal static ConfigEntry<string> Offering { get; private set; }
+    internal static readonly Dictionary<Target, ConfigEntry<string>> Overrides = new();
+    internal static MonsterOutfits Monsters => new(Boss.Value, Demon.Value,
+        Overrides.Where(p => p.Value.Value.Length != 0).ToDictionary(p => p.Key, p => p.Value.Value), Offering.Value);
     internal static ConfigEntry<bool> DepthFix { get; private set; }
+    internal static ConfigEntry<bool> UseThirdPerson { get; private set; }
     internal static ConfigEntry<float> NightFill { get; private set; }
     internal static string Folder => ModInfo.ModelDirectory(Paths.GameRootPath);
     private Driver driver;
+    private IDisposable descriptions;
+
+    internal static IDisposable BindSettings(ConfigFile config)
+    {
+        var text = Strings.Catalog;
+        Selection = config.Bind("Wardrobe", "ModelId", "", string.Empty);
+        Boss = config.Bind("Monsters", "Boss", "", string.Empty);
+        Demon = config.Bind("Monsters", "Demon", "", string.Empty);
+        Offering = config.Bind("Monsters", "Offering", "", string.Empty);
+        DepthFix = config.Bind("Rendering", "DepthFix", true, string.Empty);
+        UseThirdPerson = config.Bind("Camera", "ThirdPerson", false, string.Empty);
+        NightFill = config.Bind("Rendering", "NightFill", .08f, new ConfigDescription(
+            string.Empty, new AcceptableValueRange<float>(0, .4f)));
+        Overrides.Clear();
+        var entries = new List<(ConfigEntryBase, LocalizedText)>
+        {
+            (Offering, text["role.offering"]), (Selection, text["config.model"]), (Boss, text["config.boss"]), (Demon, text["config.minion"]),
+            (UseThirdPerson, text["config.third"]), (DepthFix, text["config.depth"]), (NightFill, text["config.light"])
+        };
+        foreach (var slot in MonsterOutfits.Individuals)
+        {
+            var entry = config.Bind("MonsterOverrides", slot.ToString(), "", string.Empty);
+            Overrides.Add(slot, entry);
+            entries.Add((entry, text.Bind("config.override", text["monster." + slot])));
+        }
+        return ConfigDescriptions.Bind(entries.ToArray());
+    }
 
     public override void Load()
     {
         Logger = Log;
-        Selection = Config.Bind("Wardrobe", "ModelId", "", "Local VRM model ID. Empty selects the original character.");
-        Boss = Config.Bind("Monsters", "Boss", "", "Humanoid boss model ID. Empty keeps the original.");
-        Demon = Config.Bind("Monsters", "Demon", "", "Humanoid minion model ID. Empty keeps the original.");
-        DepthFix = Config.Bind("Rendering", "DepthFix", true,
-            "Include mostly opaque depth-writing blends in the camera depth texture. Local display only.");
-        NightFill = Config.Bind("Rendering", "NightFill", .08f, new ConfigDescription(
-            "Minimum avatar color in third person. Set to 0 for scene lighting only.",
-            new AcceptableValueRange<float>(0, .4f)));
-        Multiplayer.BoltChannel.Install();
-        Rendering.SceneBodies.Install();
-        driver = AddComponent<Driver>();
+        descriptions = BindSettings(Config);
+        try
+        {
+            Multiplayer.BoltChannel.Install();
+            Rendering.SceneBodies.Install();
+            driver = AddComponent<Driver>();
+        }
+        catch
+        {
+            descriptions.Dispose();
+            throw;
+        }
     }
 
     public override bool Unload()
     {
+        descriptions?.Dispose();
         Rendering.SceneBodies.Uninstall();
         Multiplayer.BoltChannel.Uninstall();
         if (driver) UnityEngine.Object.Destroy(driver);

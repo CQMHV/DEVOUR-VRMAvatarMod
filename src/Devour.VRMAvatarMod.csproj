@@ -2,8 +2,13 @@
     <PropertyGroup>
         <TargetFramework>net6.0</TargetFramework>
         <RootNamespace>Devour.VRMAvatarMod</RootNamespace>
+        <LocalizationApiPath Condition="'$(LocalizationApiPath)' == ''">$(BepRoot)/plugins/Devour.LocalizationAPI.dll</LocalizationApiPath>
+        <SettingsMenuPath Condition="'$(SettingsMenuPath)' == ''">$(BepRoot)/plugins/Devour.ModSettingsMenu.dll</SettingsMenuPath>
     </PropertyGroup>
     <ItemGroup>
+        <None Update="Devour.VRMAvatarMod.Localization.json" CopyToOutputDirectory="PreserveNewest" />
+        <Reference Include="$(LocalizationApiPath)" Private="false" />
+        <Reference Include="$(SettingsMenuPath)" Private="false" />
         <Reference Include="$(BepRoot)/core/0Harmony.dll;$(BepRoot)/core/BepInEx.Core.dll;$(BepRoot)/core/BepInEx.Unity.IL2CPP.dll;$(BepRoot)/core/BepInEx.Unity.Common.dll;$(BepRoot)/core/Il2CppInterop.Runtime.dll;$(BepRoot)/core/Il2CppInterop.Common.dll">
             <Private>false</Private>
         </Reference>
@@ -17,6 +22,8 @@
         </Reference>
     </ItemGroup>
     <Target Name="CheckGame" BeforeTargets="ResolveAssemblyReferences">
+        <Error Condition="!Exists('$(LocalizationApiPath)')" Text="Set LocalizationApiPath to the DEVOUR Localization API DLL." />
+        <Error Condition="!Exists('$(SettingsMenuPath)')" Text="Set SettingsMenuPath to the DEVOUR Mod Settings Menu DLL." />
         <Error Condition="!Exists('$(BepRoot)/interop/Assembly-CSharp.dll') or !Exists('$(BepRoot)/core/BepInEx.Unity.IL2CPP.dll')" Text="Set -p:BepRoot to the absolute path of this game's BepInEx folder after the first IL2CPP interop generation."/>
     </Target>
     <Target Name="GenerateModVersion" BeforeTargets="CoreCompile">
