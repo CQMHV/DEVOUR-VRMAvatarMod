@@ -235,13 +235,22 @@ internal sealed class ModelAssets : IDisposable
             nodes[i] = t;
             t.gameObject.layer = layer;
             t.SetParent(i == 0 ? parent : nodes[part.Parent], false);
-            var p = part.Pose;
-            t.localPosition = new Vector3(p[0], p[1], p[2]);
-            t.localRotation = new Quaternion(p[3], p[4], p[5], p[6]);
-            t.localScale = new Vector3(p[7], p[8], p[9]);
+            BindTransform(t, part.Pose);
             if (part.BoneSlot != BoneSlot.None) target.Add(part.BoneSlot, t);
         }
         return (nodes, target, AddRenderers(nodes, parent, face, dissolve));
+    }
+
+    internal void RestoreBindPose(Transform[] nodes)
+    {
+        for (int i = 0; i < nodes.Length; i++) BindTransform(nodes[i], Parts[i].Pose);
+    }
+
+    private static void BindTransform(Transform t, float[] p)
+    {
+        t.localPosition = new Vector3(p[0], p[1], p[2]);
+        t.localRotation = new Quaternion(p[3], p[4], p[5], p[6]);
+        t.localScale = new Vector3(p[7], p[8], p[9]);
     }
 
     private float AddRenderers(Transform[] transforms, Transform body, FacePlayer face, MonsterDissolve dissolve)

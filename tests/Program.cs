@@ -105,6 +105,19 @@ try
     Require(Geometry.Indices(section, false) == section.Triangles, "single-sided indices");
     Require(Geometry.Indices(section, true).SequenceEqual(new[] { 0, 1, 2, 1, 3, 2, 0, 2, 1, 1, 2, 3 }),
         "reverse only the additional faces");
+    var previewClock = new Devour.VRMAvatarMod.UI.PreviewClock();
+    var firstPreview = previewClock.Step(12);
+    Require(firstPreview.Reset && firstPreview.Seconds > 0, "initialize preview without inherited movement");
+    Require(previewClock.Step(12) == (0f, false), "same-frame redraw does not advance inertia");
+    var advancing = previewClock.Step(12 + 1f / 30);
+    Require(!advancing.Reset && MathF.Abs(advancing.Seconds - 1f / 30) < .00001f, "use elapsed unscaled render time");
+    var dragTick = previewClock.Step(12 + 1f / 30 + 1f / 144);
+    Require(!dragTick.Reset && MathF.Abs(dragTick.Seconds - 1f / 144) < .00001f, "mouse drag timing");
+    Require(previewClock.Step(12.14f) == (.05f, false), "limit long physics steps");
+    Require(previewClock.Step(13).Reset && previewClock.Step(1).Reset, "reset on stalls or clock reversal");
+    previewClock = default;
+    Require(previewClock.Step(1.01f).Reset, "clear inertia when changing pose");
+
     var obstacle = new SpringObstacle(System.Numerics.Vector3.Zero, System.Numerics.Vector3.UnitY, .5f);
     var point = obstacle.Push(new(.1f, .4f, 0), .1f, System.Numerics.Vector3.UnitX);
     Require(MathF.Abs(point.X - .6f) < .0001f && point.Y == .4f, "spring capsule contact");
@@ -125,7 +138,7 @@ try
         using var stream = File.OpenRead(path);
         var avatar = VrmFile.Read(stream);
         Require(avatar.Groups.Any(g => g.Bones.Length >= ModelChecks.Required.Length), "humanoid skin");
-        Console.WriteLine($"{avatar.Info.Name}: {avatar.Nodes.Length} nodes, {avatar.Info.Triangles} triangles, {avatar.Info.Draws} draws.");
+        Console.WriteLine($"{avatar.Info.Name}: {avatar.Nodes.Length} nodes, {avatar.Info.Triangles} triangles, {avatar.Info.Draws} draws, {avatar.Springs?.Segments.Length ?? 0} spring segments.");
     }
 
     void TestFixture(byte[] bytes)
@@ -143,7 +156,7 @@ try
         string metadata = Path.Combine(folder, "avatar.json");
         File.WriteAllText(metadata, """{"id":"studio.test","model":"item.vrm"}""");
         var catalog = Catalog.Scan(folder);
-        MatchSelectionTests.Run(catalog, Require);
+        ModelSelectionTests.Run(catalog, Require);
         SyncTests.Run(catalog, Require);
         SceneTests.Run(catalog, Require);
         var entry = catalog.Find("studio.test");
