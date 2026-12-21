@@ -7,7 +7,7 @@
 | BepInEx | Unity IL2CPP win-x64 6.0.0-be.794 |
 | Development dependencies | DEVOUR Localization API and DEVOUR Mod Settings Menu with custom page support |
 
-Protocol 4 requires the same protocol on the host and participating guests. Earlier versions do not exchange model IDs with this build.
+Protocol 5 requires the same protocol on the host and participating guests. Earlier versions do not exchange model IDs with this build.
 
 Two players confirmed player avatar sharing in an earlier build. Offline tests cover model parsing and synchronization logic. The final build still needs the [live checklist](../TESTING.md), including mixed rooms, voice, monster overrides, captures and defeat scenes.
 
@@ -15,7 +15,7 @@ The native Humanoid pose binding depends on the Unity version. Recheck after upd
 
 If an avatar is missing, check that both players have the same file, the host has the mod and the selection was equipped. For reports include the game build, loader version, host or guest role, scene and reproduction steps. Redact private information from warnings and errors.
 
-协议第 4 版要求房主和参与同步的客机同时更新。旧版与此版本之间不会交换模型 ID。
+协议第 5 版要求房主和参与同步的客机同时更新。旧版与此版本之间不会交换模型 ID。
 
 早期版本已通过双人玩家模型同步实测。离线测试涵盖模型解析和同步逻辑。正式候选版仍需按[联机清单](../TESTING.md)复测混合房间、语音、怪物设置、被抓与战败演出。
 

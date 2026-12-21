@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Devour.LocalizationAPI;
 using Devour.VRMAvatarMod.Models;
+using Devour.VRMAvatarMod.Multiplayer;
 using Devour.VRMAvatarMod.Rendering;
 using UnityEngine;
 using UnityEngine.Events;
@@ -232,7 +233,7 @@ internal sealed partial class Appearance(Session session) : IDisposable
     private readonly SpringPointer pointer = new();
     public void ClearPointer() => pointer.Clear();
 
-    internal void Interact(List<AvatarView> views, bool wardrobe)
+    internal void Interact(List<AvatarView> views, bool wardrobe, AvatarProtocol room)
     {
         if (wardrobe || !menu)
         {
@@ -258,7 +259,7 @@ internal sealed partial class Appearance(Session session) : IDisposable
             return;
         }
         bool blocked = Input.GetMouseButtonDown(0) && OnControl(Input.mousePosition);
-        if (pointer.Tick(camera, camera.pixelRect, blocked) && open && loader && loader.objectRotator)
+        if (pointer.Tick(camera, camera.pixelRect, blocked, open ? null : room) && open && loader && loader.objectRotator)
             loader.objectRotator.isRotating = false;
         pointer.Apply();
     }

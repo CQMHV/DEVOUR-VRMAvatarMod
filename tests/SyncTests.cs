@@ -10,7 +10,7 @@ internal static class SyncTests
         const string id = "studio.test";
         var nonce = Guid.NewGuid();
         var beacon = AvatarProtocol.Beacon(5, "room", nonce);
-        check(!AvatarProtocol.TryBeacon("3" + beacon[1..], 5, "room", out _), "reject previous protocol");
+        check(!AvatarProtocol.TryBeacon("4" + beacon[1..], 5, "room", out _), "reject previous protocol");
         var host = new AvatarProtocol(true, nonce);
         var packets = new List<(nint To, byte[] Data)>();
         void Send(nint to, byte[] data) => packets.Add((to, data));

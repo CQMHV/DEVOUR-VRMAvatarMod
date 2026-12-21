@@ -27,16 +27,18 @@ Tested loader: BepInEx-Unity.IL2CPP-win-x64 6.0.0-be.794
 5. From the main menu or in a match, open Options > Mod Settings > VRM.
    Open Model manager. Choose a target and a thumbnail. Drag to rotate,
    scroll to zoom and click Apply to save. Back discards the preview.
+   Left-drag a spring bone, then right-click to pin it. Left-click to release.
+   Both previews are local. Lobby interactions are shared with participating players.
    Standing is the default. Select In-game idle to preview the role.
    The arrows on a category default let you try its different roles.
    Individual targets can use the default, the original or a VRM.
-   Both peers need protocol 4. Guests can change the host preference
+   Both peers need protocol 5. Guests can change the host preference
    under Camera and rendering for the current round.
    Returning to the lobby or disconnecting restores Follow host.
    In Camera and rendering, turn on Third person to see your VRM during
    play. Adjust Fill brightness or toggle Depth fix if hair looks wrong.
 6. For co-op, install the mod on the host and participating PCs. Copy the
-   same models to each PC separately. Only IDs are shared. Missing models
+   same models to each PC separately. Lobby spring interactions also sync. Missing models
    appear as the original characters.
 7. Use in-game voice chat to animate supported mouths automatically.
    Monster outfits also apply to recognized humanoids in cutscenes.
@@ -67,14 +69,16 @@ Keep your models. For troubleshooting see docs/Compatibility.md on GitHub.
 5. 主菜单或对局中，打开「选项 → 模组设置 → VRM」。
    进入「模型管理」，选择类别、目标和缩略图。拖动旋转，滚轮缩放。
    点「应用」保存，直接返回放弃预览。单个目标可以跟随默认、使用原版或指定 VRM。
+   左键拖动动骨，拖动中点右键固定，左键单击解除。两处预览仅自己可见，
+   大厅里也可以拖动队友的动骨，参与同步的玩家都能看到。
    默认立正。点「局内待机」预览角色动作。主怪和小怪默认模型可用箭头切换角色。
-   联机双方都需要更新到协议第 4 版。客机可在「视角与渲染」中将
+   联机双方都需要更新到协议第 5 版。客机可在「视角与渲染」中将
    「本局怪物与祭品外观」从「跟随房主」切为「本局用我的」。
    回到大厅或断开后恢复跟随，不影响玩家外观。
    在「视角与渲染」中开启「第三人称」，即可在对局中看到自己穿戴的 VRM。
    可在此调整「补光亮度」。发丝遮挡异常时，可试着切换「深度修复」。
 6. 联机时房主和参与换装的玩家都要装模组，各自放好相同的模型文件。
-   联机只同步模型 ID，缺少文件时显示原版。
+   联机同步模型 ID 和大厅动骨交互，缺少文件时显示原版。
 7. 使用游戏内语音时，支持口型的模型会自动动嘴。过场中能识别的
    人形怪物也会沿用本局换装。
 

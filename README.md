@@ -12,7 +12,9 @@ The published 1.1.0 package predates the unified menu. For a development build, 
 
 Open **Options → Mod Settings → VRM** from the main menu or during a match.
 
-- **Model manager** lets you select a target and a thumbnail. Drag to rotate, scroll to zoom or use the buttons under the preview. Select **Apply** to save. Leaving or changing targets discards unconfirmed changes. Use **Refresh** after adding files.
+- **Model manager** lets you select a target and a thumbnail. Drag away from spring bones to rotate, scroll to zoom or use the buttons under the preview. Select **Apply** to save. Leaving or changing targets discards unconfirmed changes. Use **Refresh** after adding files.
+- In **Model manager**, **Appearance → VRM** and the lobby, drag a spring bone with the left mouse button. Right-click while dragging to pin it. Click the pinned bone again to release it, or drag it to a new position. Movement stays within the chain’s reach.
+- Previews are local. In a multiplayer lobby you can pull a teammate’s hair, tail or other VRM spring bones. The host and participating players need the same build and models. The host shares the target avatar, chain, action and relative position, with up to eight active handles per lobby. Starting a match clears them.
 - Each target starts in **Standing**. Select **In-game idle** to reveal its animation. On category defaults, the arrows cycle through the applicable characters. These preview controls never change your equipped models.
 - **Camera and rendering** saves **Third person** (off by default), **Depth fix** (on) and **Fill brightness** (0 to 0.4, default 0.08). Third person takes effect during a match while wearing a VRM. The camera borrows the emote light for the avatar. Choose 0 for scene lighting alone. During emotes the game controls the light and camera.
 - **Reset all mod settings** restores the player and category defaults to Original, clears individual overrides and resets camera, rendering and guest preferences. Your files stay on disk.
@@ -27,7 +29,7 @@ In **Mod Settings → VRM → Model manager**, choose Bosses, Minions or Offerin
 
 The Town ghosts and Slaughterhouse bone monsters share their respective choices with their purgatory variants. Bone monsters use an experimental Humanoid built from the prefab. The Carnival doll is the first supported offering. Its loose head keeps the game model. Map names follow the in-game map picker. Each specific target uses one representative idle, without attacks or scripted events. Original game outfits are represented by a label.
 
-Guests follow the host unless they choose **Camera and rendering → Monster and offering models → Mine this round**. Returning to the lobby or disconnecting restores **Follow host**. Protocol 4 requires both players to update for player, monster and offering synchronization. The host sends defaults and overrides for the current scene.
+Guests follow the host unless they choose **Camera and rendering → Monster and offering models → Mine this round**. Returning to the lobby or disconnecting restores **Follow host**. Protocol 5 requires both players to update for player, monster and offering synchronization. The host sends defaults and overrides for the current scene.
 
 Only humanoid actors with matching local files are eligible. Material effects may differ. The network shares IDs only.
 

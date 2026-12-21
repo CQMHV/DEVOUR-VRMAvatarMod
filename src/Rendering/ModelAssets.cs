@@ -38,11 +38,13 @@ internal sealed class ModelAssets : IDisposable
     private readonly List<(int Node, int[] Bones, Mesh Mesh, Material[] Materials, FaceBinding[] Face)> groups = new();
     public readonly Part[] Parts;
     public readonly SpringRig Springs;
+    public readonly string ModelId;
 
     public ModelAssets(Model data)
     {
         Parts = data.Nodes;
         Springs = data.Springs;
+        ModelId = data.Info.Id;
         try
         {
             var inspect = data.Materials.Where(m => m.SampleDepthCoverage).Select(m => m.Texture).ToHashSet();

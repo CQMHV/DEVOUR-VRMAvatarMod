@@ -260,7 +260,8 @@ internal sealed class Session : IDisposable
             if (view != null) lobbyViews.Add(view);
             remotes.CollectLobbyViews(lobbyViews);
         }
-        try { appearance.Interact(lobbyViews, WardrobeOpen); }
+        var room = BoltChannel.Lobby(lobby);
+        try { appearance.Interact(lobbyViews, WardrobeOpen, room); }
         catch (Exception error)
         {
             appearance.ClearPointer();

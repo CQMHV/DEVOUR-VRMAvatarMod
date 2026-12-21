@@ -25,9 +25,12 @@ namespace Devour.VRMAvatarMod.Rendering
     {
         public int Count => 1;
         public ulong Entity => id;
+        public string ModelId => "model.b";
         public Vector3 Head(int i) => new(.5f, .4f, depth);
         public Vector3 Tail(int i) => new(.5f, .6f, depth);
         public SpringPull Grab(int i) => new([new(0, 1, -1, 0, 1, 0, default, [])], i);
+        public System.Numerics.Vector3 Local(System.Numerics.Vector3 p) => p;
+        public System.Numerics.Vector3 World(System.Numerics.Vector3 p) => p;
         public SpringPull Applied;
         public void Pull(SpringPull pull) => Applied = pull;
     }

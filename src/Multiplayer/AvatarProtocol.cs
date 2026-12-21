@@ -6,15 +6,15 @@ namespace Devour.VRMAvatarMod.Multiplayer;
 
 // Only the server advertises capability. The session nonce separates successive rooms;
 // it is not a credential. A client packet has no field for claiming a character.
-internal sealed class AvatarProtocol(bool host, Guid session)
+internal sealed partial class AvatarProtocol(bool host, Guid session)
 {
-    public const string Channel = "Devour.VRM.4";
+    public const string Channel = "Devour.VRM.5";
     // Three category defaults followed by sparse slot/ID pairs. Empty override means stock.
     public static readonly int MaxBytes = 29 + 1 + 4 * (8 + 1 + 96) + 3 * (1 + 96) + 1 +
         MonsterOutfits.Individuals.Length * (2 + 96);
     private const int MaxPlayers = 4;
     private const float Interval = 4, Timeout = 13;
-    private const uint Magic = 0x044D5256;
+    private const uint Magic = 0x054D5256;
     private readonly Dictionary<nint, Member> members = new();
     private readonly Dictionary<ulong, string> models = new();
     private ulong sequence;
@@ -39,7 +39,7 @@ internal sealed class AvatarProtocol(bool host, Guid session)
     }
 
     public static string Beacon(int channel, string scope, Guid nonce) =>
-        FormattableString.Invariant($"4:{channel}:{scope}:{nonce:N}");
+        FormattableString.Invariant($"5:{channel}:{scope}:{nonce:N}");
 
     public static bool TryBeacon(string text, int channel, string scope, out Guid nonce)
     {
@@ -62,6 +62,7 @@ internal sealed class AvatarProtocol(bool host, Guid session)
     public void Forget(nint peer)
     {
         members.Remove(peer);
+        DropSprings(peer);
         if (!host && peer == server)
         {
             server = 0;
@@ -95,10 +96,17 @@ internal sealed class AvatarProtocol(bool host, Guid session)
             using var input = new BinaryReader(stream);
             if (input.ReadUInt32() != Magic) return false;
             if (new Guid(input.ReadBytes(16)) != session) return false;
-            if (input.ReadByte() != (host ? 1 : 2)) return false;
+            byte type = input.ReadByte();
             ulong number = input.ReadUInt64();
             members.TryGetValue(sender, out var existing);
             if (number == 0 || (existing != null && number <= existing.Sequence)) return false;
+            if (type == (host ? 3 : 4))
+            {
+                if (existing == null || !ReadSprings(input, sender, now)) return false;
+                existing.Sequence = number;
+                return true;
+            }
+            if (type != (host ? 1 : 2)) return false;
             var accepted = existing ?? new Member();
             if (host)
             {

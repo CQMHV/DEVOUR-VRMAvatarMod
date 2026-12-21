@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Devour.VRMAvatarMod.Models;
+using Devour.VRMAvatarMod.Multiplayer;
 using UnityEngine;
 using XY = System.Numerics.Vector2;
 
@@ -11,6 +12,8 @@ internal sealed class SpringPointer
     private sealed record Handle(SpringPlayer Owner, SpringPull Pull);
     private readonly List<Handle> holds = new();
     private readonly List<SpringPlayer> players = new();
+    private readonly List<Handle> replicas = new();
+    private AvatarProtocol room;
     private Handle drag;
     private Vector3 offset;
     private Camera camera;
@@ -21,6 +24,8 @@ internal sealed class SpringPointer
     {
         holds.Clear();
         players.Clear();
+        replicas.Clear();
+        room = null;
         camera = null;
         drag = null;
         consumed = false;
@@ -74,7 +79,42 @@ internal sealed class SpringPointer
         consumed = true;
     }
 
-    public bool Tick(Camera source, Rect viewport, bool blocked)
+    // Locally predict the active drag. Pins and all other handles come from the host snapshot.
+    private void Reconcile(AvatarProtocol shared)
+    {
+        if (room != shared)
+        {
+            holds.Clear();
+            drag = null;
+            room = shared;
+        }
+        if (room == null) return;
+        replicas.Clear();
+        foreach (var g in room.Grips)
+        {
+            foreach (var player in players)
+            {
+                if (player.Entity != g.Entity || player.ModelId != g.Model || g.Tip >= player.Count) continue;
+                if (drag?.Owner == player && drag.Pull.Path[0] == g.Root) break;
+                Handle h = null;
+                foreach (var old in holds)
+                    if (old.Owner == player && old.Pull.Path[^1] == g.Tip) { h = old; break; }
+                h ??= new Handle(player, player.Grab(g.Tip));
+                if (h.Pull.Path[0] != g.Root) break;
+                var target = player.World(g.Target);
+                h.Pull.Target = g.Action == GripAction.Drag && holds.Contains(h)
+                    ? System.Numerics.Vector3.Lerp(h.Pull.Target, target, Math.Clamp(Time.unscaledDeltaTime * 28, 0, 1))
+                    : target;
+                replicas.Add(h);
+                break;
+            }
+        }
+        holds.Clear();
+        holds.AddRange(replicas);
+        if (drag != null) holds.Add(drag);
+    }
+
+    public bool Tick(Camera source, Rect viewport, bool blocked, AvatarProtocol shared = null)
     {
         if (!source || players.Count == 0 || viewport.width <= 0 || viewport.height <= 0)
         {
@@ -88,6 +128,7 @@ internal sealed class SpringPointer
             camera = source;
         }
         area = viewport;
+        Reconcile(shared);
         for (int i = holds.Count - 1; i >= 0; i--)
         {
             if (players.Contains(holds[i].Owner)) continue;
@@ -109,6 +150,15 @@ internal sealed class SpringPointer
                     (mouse.x + offset.x - area.xMin) / area.width,
                     (mouse.y + offset.y - area.yMin) / area.height, offset.z));
                 p.Target = new(world.x, world.y, world.z);
+            }
+            if (room != null)
+            {
+                var player = drag.Owner;
+                var target = player.Local(p.Target);
+                if (target.LengthSquared() > 16) target = System.Numerics.Vector3.Normalize(target) * 3.99f;
+                var action = p.Pinned ? GripAction.Pin : left ? GripAction.Drag : GripAction.Release;
+                room.Submit(new Grip(player.Entity, player.ModelId, (ushort)p.Path[0], (ushort)p.Path[^1],
+                    target, action), Time.unscaledTime, BoltChannel.SendGrip);
             }
             if (!left || p.Pinned) drag = null;
         }

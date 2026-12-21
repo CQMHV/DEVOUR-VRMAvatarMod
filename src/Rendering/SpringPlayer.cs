@@ -32,8 +32,19 @@ internal sealed class SpringPlayer
     private static Vector3 ToUnity(Point p) => new(p.X, p.Y, p.Z);
     private static Point ToPoint(Vector3 p) => new(p.x, p.y, p.z);
 
-    public SpringPlayer(SpringRig rig, Transform[] nodes, float scale)
+    public ulong Entity { get; set; }
+    public readonly string ModelId;
+    private readonly Transform space;
+    private readonly float height;
+    public Point Local(Point world) => ToPoint(space.InverseTransformPoint(ToUnity(world)) / height);
+    public Point World(Point local) => ToPoint(space.TransformPoint(ToUnity(local) * height));
+
+    public SpringPlayer(SpringRig rig, Transform[] nodes, float scale, Transform space = null,
+        float height = 1, string modelId = null)
     {
+        this.space = space;
+        this.height = height;
+        ModelId = modelId;
         this.rig = rig;
         this.nodes = nodes;
         this.scale = scale;

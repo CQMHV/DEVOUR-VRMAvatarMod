@@ -28,7 +28,16 @@ internal sealed class AvatarView : IDisposable
     private readonly MonsterDissolve dissolve;
     private bool visible, disposed;
     private readonly int layer;
-    public SpringPlayer InteractiveSprings => !disposed && visible && anchor && anchor.activeInHierarchy ? springs : null;
+    public SpringPlayer InteractiveSprings
+    {
+        get
+        {
+            if (disposed || !visible || !anchor || !anchor.activeInHierarchy || springs == null) return null;
+            var entity = loader ? loader.entity : null;
+            springs.Entity = entity && entity.IsAttached ? entity.NetworkId.PackedValue : 0;
+            return springs;
+        }
+    }
     public int AvatarLayer => visible && anchor ? layer : -1;
 
     public bool Matches(CharacterLoader player) =>
@@ -89,7 +98,7 @@ internal sealed class AvatarView : IDisposable
             reader = new PoseHandle(corpse ? corpseAvatar : sourceAvatar, poseRoot);
             writer = new PoseHandle(targetAvatar, root);
             if (model.Springs is { Segments.Length: > 0 } rig)
-                springs = new SpringPlayer(rig, nodes, Mathf.Abs(root.lossyScale.x));
+                springs = new SpringPlayer(rig, nodes, Mathf.Abs(root.lossyScale.x), root, height, model.ModelId);
         }
         catch { Dispose(); throw; }
     }

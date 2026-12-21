@@ -71,6 +71,26 @@ internal static class BoltChannel
         catch (Exception error) { Warn(error); }
     }
 
+    internal static AvatarProtocol Lobby(bool active)
+    {
+        try
+        {
+            sync?.LobbyTick(active, Time.unscaledTime, SendGrip);
+            return active ? sync : null;
+        }
+        catch (Exception error) { Warn(error); return null; }
+    }
+
+    internal static void SendGrip(nint destination, uint connectionId, byte[] frame)
+    {
+        if (sync == null || channel == null || !BoltNetwork.IsRunning) return;
+        BoltConnection link;
+        if (!sync.Host) link = BoltNetwork.Server;
+        else if (!BoltNetwork.FindConnection(connectionId, out link)) return;
+        if (link != null && link.Pointer == destination)
+            link.StreamBytes(channel, new Il2CppStructArray<byte>(frame));
+    }
+
     private static void Disconnected(BoltConnection __0)
     {
         try { if (__0 != null) sync?.Forget(__0.Pointer); }

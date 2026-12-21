@@ -81,7 +81,7 @@ namespace UnityEngine
         public bool sharedMesh = true;
         public Transform rootBone { get; set; }
     }
-    internal static class Time { public static float unscaledTime; }
+    internal static class Time { public static float unscaledDeltaTime => .016f; public static float unscaledTime; }
 }
 
 namespace UnityEngine.SceneManagement
@@ -228,6 +228,7 @@ namespace Devour.VRMAvatarMod.Multiplayer
 {
     internal static class BoltChannel
     {
+        public static void SendGrip(nint peer, uint id, byte[] frame) => throw new Exception("Unexpected send");
         private static readonly AvatarProtocol Room = new(true, Guid.NewGuid());
         public static AvatarProtocol Tick(float now, string active, CharacterLoader[] players, CharacterLoader local, MonsterOutfits outfits)
         {
