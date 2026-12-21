@@ -8,12 +8,13 @@ namespace Devour.VRMAvatarMod.Multiplayer;
 // it is not a credential. A client packet has no field for claiming a character.
 internal sealed class AvatarProtocol(bool host, Guid session)
 {
-    public const string Channel = "Devour.VRM.2";
-    // Header, roster count, four entity/ID pairs and two monster IDs.
-    public const int MaxBytes = 29 + 1 + 4 * (8 + 1 + 96) + 2 * (1 + 96);
+    public const string Channel = "Devour.VRM.4";
+    // Three category defaults followed by sparse slot/ID pairs. Empty override means stock.
+    public static readonly int MaxBytes = 29 + 1 + 4 * (8 + 1 + 96) + 3 * (1 + 96) + 1 +
+        MonsterOutfits.Individuals.Length * (2 + 96);
     private const int MaxPlayers = 4;
     private const float Interval = 4, Timeout = 13;
-    private const uint Magic = 0x024D5256;
+    private const uint Magic = 0x044D5256;
     private readonly Dictionary<nint, Member> members = new();
     private readonly Dictionary<ulong, string> models = new();
     private ulong sequence;
@@ -38,7 +39,7 @@ internal sealed class AvatarProtocol(bool host, Guid session)
     }
 
     public static string Beacon(int channel, string scope, Guid nonce) =>
-        FormattableString.Invariant($"2:{channel}:{scope}:{nonce:N}");
+        FormattableString.Invariant($"4:{channel}:{scope}:{nonce:N}");
 
     public static bool TryBeacon(string text, int channel, string scope, out Guid nonce)
     {
@@ -87,7 +88,7 @@ internal sealed class AvatarProtocol(bool host, Guid session)
     public bool Receive(nint sender, byte[] bytes, float now, uint connectionId = 0)
     {
         if (sender == 0 || (!host && sender != server)) return false;
-        if (bytes is not { Length: >= 30 and <= MaxBytes }) return false;
+        if (bytes == null || bytes.Length < 30 || bytes.Length > MaxBytes) return false;
         try
         {
             using var stream = new MemoryStream(bytes, false);
@@ -119,8 +120,20 @@ internal sealed class AvatarProtocol(bool host, Guid session)
                 }
                 var boss = ReadId(input);
                 var demon = ReadId(input);
-                if (boss == null || demon == null || stream.Position != stream.Length) return false;
-                Monsters = new(boss, demon);
+                var offering = ReadId(input);
+                if (boss == null || demon == null || offering == null) return false;
+                int slots = input.ReadByte();
+                if (slots > MonsterOutfits.Individuals.Length) return false;
+                var overrides = slots == 0 ? null : new Dictionary<Target, string>();
+                for (int i = 0; i < slots; i++)
+                {
+                    var slot = (Target)input.ReadByte();
+                    var id = ReadId(input);
+                    if (!MonsterOutfits.Individuals.Contains(slot) || id == null ||
+                        !overrides.TryAdd(slot, id.Length == 0 ? MonsterOutfits.Original : id)) return false;
+                }
+                if (stream.Position != stream.Length) return false;
+                Monsters = new(boss, demon, overrides, offering);
                 models.Clear();
                 foreach (var pair in snapshot) models.Add(pair.Key, pair.Value);
             }
@@ -204,9 +217,20 @@ internal sealed class AvatarProtocol(bool host, Guid session)
             writer.Write(Encoding.ASCII.GetBytes(id));
         }
         Monsters = outfits;
-        foreach (string choice in new[] { outfits.Boss, outfits.Demon })
+        foreach (string choice in new[] { outfits.Boss, outfits.Demon, outfits.Offering })
         {
             string id = ModelChecks.IsModelId(choice) ? choice : "";
+            writer.Write((byte)id.Length);
+            writer.Write(Encoding.ASCII.GetBytes(id));
+        }
+        var overrides = MonsterOutfits.Individuals.Where(slot =>
+            !string.IsNullOrEmpty(outfits.Overrides?.GetValueOrDefault(slot))).ToArray();
+        writer.Write((byte)overrides.Length);
+        foreach (var slot in overrides)
+        {
+            writer.Write((byte)slot);
+            string id = outfits.Overrides[slot];
+            if (!ModelChecks.IsModelId(id)) id = "";
             writer.Write((byte)id.Length);
             writer.Write(Encoding.ASCII.GetBytes(id));
         }

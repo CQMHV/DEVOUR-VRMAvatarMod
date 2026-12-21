@@ -3,8 +3,6 @@ using Devour.VRMAvatarMod.Models;
 
 namespace Devour.VRMAvatarMod.UI;
 
-internal enum Target { Player, Boss, Demon }
-
 internal sealed class MatchSelection
 {
     public Target Target { get; private set; }

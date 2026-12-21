@@ -10,6 +10,7 @@ internal static class SyncTests
         const string id = "studio.test";
         var nonce = Guid.NewGuid();
         var beacon = AvatarProtocol.Beacon(5, "room", nonce);
+        check(!AvatarProtocol.TryBeacon("3" + beacon[1..], 5, "room", out _), "reject previous protocol");
         var host = new AvatarProtocol(true, nonce);
         var packets = new List<(nint To, byte[] Data)>();
         void Send(nint to, byte[] data) => packets.Add((to, data));
@@ -62,6 +63,13 @@ internal static class SyncTests
         check(AvatarProtocol.ResolvePeer(true, 0, -1, live) == 0 &&
             AvatarProtocol.ResolvePeer(true, 0, 9, live) == 0, "unknown owner excluded");
         packets.Clear();
+        var offerings = new MonsterOutfits("boss", "enemy", new Dictionary<Target, string>
+        {
+            [Target.Doll] = MonsterOutfits.Original, [Target.Corpse] = "bone"
+        }, "toy");
+        check(offerings.ForScene([Target.Doll]).Demon == "" && offerings.Resolve(Target.Doll) == "" &&
+            offerings.ForScene([Target.Corpse]).Offering == "" && offerings.Resolve(Target.Corpse) == "bone" &&
+            !MonsterOutfits.Individuals.Contains(Target.Offering), "offering isolation");
         var mine = new MonsterOutfits("mine.boss", "mine.demon");
         var theirs = new MonsterOutfits("host.boss", "host.demon");
         var policy = new MonsterPolicy();
@@ -92,10 +100,11 @@ internal static class SyncTests
         foreach (nint peer in new nint[] { 11, 22, 33 })
             check(serverRoom.Receive(peer, registration, 1), "register max length model");
         packets.Clear();
-        serverRoom.HostTick(connected, actors, large, new(large, large), 1, Send);
+        var all = MonsterOutfits.Individuals.ToDictionary(slot => slot, _ => large);
+        serverRoom.HostTick(connected, actors, large, new(large, large, all, large), 1, Send);
         var full = packets[0].Data;
-        check(full.Length == AvatarProtocol.MaxBytes && clientRoom.Receive(80, full, 1), "max roster with two monsters");
-        check(clientRoom.Monsters == new MonsterOutfits(large, large) && clientRoom.ModelCount == 4, "complete roster");
+        check(full.Length == AvatarProtocol.MaxBytes && clientRoom.Receive(80, full, 1), "max roster with all overrides");
+        check(clientRoom.Monsters.Offering == large && clientRoom.Monsters.Boss == large && clientRoom.Monsters.Demon == large && clientRoom.Monsters.Overrides.Count == all.Count && clientRoom.ModelCount == 4, "complete roster");
         packets.Clear();
         serverRoom.HostTick(connected, actors, large, theirs, 2, Send);
         var change = packets[0].Data;
@@ -105,6 +114,25 @@ internal static class SyncTests
         packets.Clear();
         serverRoom.HostTick(connected, actors, large, new("", id), 3, Send);
         check(clientRoom.Receive(80, packets[0].Data, 3) && clientRoom.Monsters == new MonsterOutfits("", id), "independent clear");
+        var specific = new MonsterOutfits("host.boss", "host.minion", new Dictionary<Target, string>
+        {
+            [Target.Kai] = MonsterOutfits.Original, [Target.Ghost] = "town.ghost", [Target.Molly] = "other.map"
+        });
+        var current = specific.ForScene([Target.Kai, Target.Ghost, Target.Demon]);
+        check(current.Overrides.Count == 2 && !current.Overrides.ContainsKey(Target.Molly), "limit overrides to scene");
+        packets.Clear();
+        serverRoom.HostTick(connected, actors, large, current, 4, Send);
+        var frame = packets[0].Data;
+        var corrupt = frame.ToArray();
+        corrupt[^(2 + "town.ghost".Length)] = (byte)Target.Kai;
+        check(!clientRoom.Receive(80, corrupt, 4) && clientRoom.Monsters == new MonsterOutfits("", id), "duplicate slot rejected");
+        corrupt[^(2 + "town.ghost".Length)] = 255;
+        check(!clientRoom.Receive(80, corrupt, 4) && !clientRoom.Receive(80, frame[..^1], 4), "unknown or incomplete slot");
+        check(clientRoom.Receive(80, frame, 4) && clientRoom.Monsters.Resolve(Target.Kai) == "" &&
+            clientRoom.Monsters.Resolve(Target.Ghost) == "town.ghost" &&
+            clientRoom.Monsters.Resolve(Target.Inmate) == "host.minion" &&
+            clientRoom.Monsters.Resolve(Target.Anna) == "host.boss", "per-enemy policy over Bolt");
+        check(policy.Choose(specific, current).Resolve(Target.Molly) == "other.map", "personal overrides are independent");
         clientRoom.ClientTick(80, large, 17, Send);
         check(clientRoom.Monsters == default, "timeout clears monsters");
         packets.Clear();
