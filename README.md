@@ -4,23 +4,32 @@
 
 **1.1.0 · Bring your own self-contained VRM 1.0 model.** Install the loader separately.
 
-Wear a VRM 1.0 avatar in DEVOUR on Windows x64. Preview models in **Appearance → VRM**, equip one, and press **F5** during gameplay to switch between first and third person. Unity Humanoid drives the body, with automatic blinking and SpringBone motion.
+Wear a VRM 1.0 avatar in DEVOUR on Windows x64. Preview your player in **Appearance → VRM** and select **Equip** to save.
 
-In development builds, F5 borrows the native emote light while rendering your avatar. The game controls the light and camera during emotes. Set `NightFill` to `0` in `BepInEx/config/devour.vrmavatarmod.cfg` for scene lighting alone in F5.
+## Development build settings
 
-In development builds, press **Esc** during a match and use the **VRM** controls on the right. Choose 玩家 (player), 主怪 (boss) or 小怪 (minions). Browse with the arrows and click 应用 (Apply) to save. Item 0 restores the original look. Use 刷新 (Refresh) to rescan local files. Guests following the host can press F6 to use their own monster choices for this round.
+The published 1.1.0 package predates the unified menu. For a development build, install DEVOUR Localization API and DEVOUR Mod Settings Menu with custom page support. Place one copy each of `Devour.LocalizationAPI.dll`, `Devour.ModSettingsMenu.dll` and `Devour.ModSettingsMenu.Localization.json` in `BepInEx/plugins/`. Keep `Devour.VRMAvatarMod.Localization.json` beside the VRM DLL. The interface and configuration descriptions follow all 24 DEVOUR languages. Missing translations use English.
+
+Open **Options → Mod Settings → VRM** from the main menu or during a match.
+
+- **Model manager** lets you select a target and a thumbnail. Drag to rotate, scroll to zoom or use the buttons under the preview. Select **Apply** to save. Leaving or changing targets discards unconfirmed changes. Use **Refresh** after adding files.
+- Each target starts in **Standing**. Select **In-game idle** to reveal its animation. On category defaults, the arrows cycle through the applicable characters. These preview controls never change your equipped models.
+- **Camera and rendering** saves **Third person** (off by default), **Depth fix** (on) and **Fill brightness** (0 to 0.4, default 0.08). Third person takes effect during a match while wearing a VRM. The camera borrows the emote light for the avatar. Choose 0 for scene lighting alone. During emotes the game controls the light and camera.
+- **Reset all mod settings** restores the player and category defaults to Original, clears individual overrides and resets camera, rendering and guest preferences. Your files stay on disk.
 
 ## Facial animation
 
-The mod estimates five vowel shapes (`aa`, `ih`, `ou`, `ee`, `oh`) from the spectrum of DEVOUR voice chat. Loudness controls how far the mouth opens. It analyzes the game's capture buffer for your avatar and each remote player's own playback for theirs. It does not open a separate microphone, save audio, send extra network messages or use Discord audio.
+The mod estimates five vowel shapes from the spectrum of the local voice capture and individual remote playback streams. It uses the game's existing voice system without recording audio or adding voice messages. External calls such as Discord are outside its scope. Standard VRM blink and vowel expressions take precedence over VRChat and MMD blend shapes. Silence or unavailable audio closes the mouth.
 
-Each blink or vowel binding prefers the VRM preset, then VRChat names, then MMD names. Missing vowels stay inactive. Muting a player or losing their audio lets the mouth close. Spectral estimates can vary with the speaker and playback quality. Live multiplayer verification is pending.
+## Monsters and offerings
 
-## Monster models
+In **Mod Settings → VRM → Model manager**, choose Bosses, Minions or Offerings. Select a category default or a specific target on the left. For an individual target, choose **Use default**, **Original** or a VRM and select **Apply**.
 
-In Appearance → VRM, cycle 对象 · 玩家 to 主怪 (boss) or 小怪 (minions), select a model and press 设置. 恢复原版 clears only that target. The preview uses the player rig. Solo players and hosts use their own settings. Guests follow the host by default. Press F6 or click 跟随房主 to use both personal selections for this round. Toggle again to follow the host. Returning to the lobby or disconnecting resets the override. F5 and player outfits are independent.
+The Town ghosts and Slaughterhouse bone monsters share their respective choices with their purgatory variants. Bone monsters use an experimental Humanoid built from the prefab. The Carnival doll is the first supported offering. Its loose head keeps the game model. Map names follow the in-game map picker. Each specific target uses one representative idle, without attacks or scripted events. Original game outfits are represented by a label.
 
-Only humanoid enemies with matching local files are eligible. Material effects may differ. The network shares IDs only.
+Guests follow the host unless they choose **Camera and rendering → Monster and offering models → Mine this round**. Returning to the lobby or disconnecting restores **Follow host**. Protocol 4 requires both players to update for player, monster and offering synchronization. The host sends defaults and overrides for the current scene.
+
+Only humanoid actors with matching local files are eligible. Material effects may differ. The network shares IDs only.
 
 Your boss and minion selections also apply to recognized humanoids in intros, jump scares and victory or defeat scenes. Nonhuman forms such as spiders keep their original models.
 
@@ -34,10 +43,10 @@ Close the game. Open Steam → DEVOUR → Manage → Browse local files.
 
 1. If needed, install [BepInEx 6 IL2CPP for Windows x64](https://builds.bepinex.dev/projects/bepinex_be), launch the game once and exit. The single-player build was tested with DEVOUR 6.0.37, Unity 2022.3.62f2 and BepInEx 6.0.0-be.794.
 2. Extract the win-x64 ZIP beside `DEVOUR.exe`. Merge folders and keep your own models. Copy trusted, self-contained VRM 1.0 files into `DEVOUR-VRMAvatarMod/Models/`.
-3. In the VRM tab, click a card to preview it. Choose **穿戴** to equip, **刷新** to rescan or **恢复原版** to clear your selection. Only an equipped model is saved.
-4. To uninstall, exit the game and remove `BepInEx/plugins/Devour.VRMAvatarMod/Devour.VRMAvatarMod.dll`.
+3. In the VRM tab, click a card to preview it. Choose **Equip** (穿戴) to wear it, **Refresh** (刷新) to rescan or **Restore** (恢复原版) to clear your selection. Only an equipped model is saved.
+4. To uninstall, exit the game and remove `BepInEx/plugins/Devour.VRMAvatarMod/Devour.VRMAvatarMod.dll`. For development builds, remove its translation JSON as well. Keep shared dependencies used by other mods.
 
-The 深度修复 button in the VRM tab toggles the local depth fix. It defaults to on, applies immediately and saves your choice. Turn it off if hair overlaps incorrectly.
+The **Depth fix** (深度修复) button in the VRM tab toggles the local depth fix. It defaults to on, applies immediately and saves your choice. Turn it off if hair overlaps incorrectly.
 
 ## Co-op
 
@@ -53,7 +62,7 @@ The native pose binding targets Unity 2022.3. Recheck it after game updates. Fla
 
 ## Build
 
-Use PowerShell 7 and the .NET 9 SDK. The full build needs the game's generated BepInEx interop assemblies. The standalone tests do not require DEVOUR.
+Use PowerShell 7 and the .NET 9 SDK. The full build needs the game's generated BepInEx interop assemblies and both dependency DLLs in `BepInEx/plugins/`. Use `-LocalizationApiPath` and `-SettingsMenuPath` for DLLs built elsewhere. The standalone tests do not require DEVOUR.
 
 ```powershell
 ./build.ps1 -TestsOnly

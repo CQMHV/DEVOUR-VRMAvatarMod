@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Mod settings
+
+- Use **Options → Mod Settings → VRM** from the main menu or during a match. The separate pause panel and shortcut keys have been removed. **Appearance → VRM** still supports previews.
+- Keep player previews in Appearance. Manage boss, minion and offering defaults and twelve individual overrides in Mod Settings. Preview local VRMs in the new Model manager before applying them.
+- Add the Carnival doll, Town purgatory ghost and experimental Slaughterhouse corpses.
+- Simulate spring bones in both preview modes, share the VRM instance and prepare idle animations across frames.
+- Use localized game map names on every individual target. Opt into in-game idle previews per target.
+- Upgrade avatar sharing to protocol 4. Both peers must update. Guests can choose their personal monster models for one round.
+- Third person is now a saved setting. Depth fix and fill brightness update during play.
+- The interface and configuration descriptions follow all 24 DEVOUR languages. Development builds require DEVOUR Localization API and DEVOUR Mod Settings Menu with custom page support. Keep each plugin's translation file beside its DLL.
+
 ## [1.1.0]
 
 ### Voice and expressions
