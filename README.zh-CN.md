@@ -8,7 +8,7 @@
 
 ## 开发版的模组设置
 
-已发布的 1.1.0 不含统一设置菜单。使用开发版时，请安装 DEVOUR Localization API 和支持自定义页面的 DEVOUR Mod Settings Menu。将 `Devour.LocalizationAPI.dll`、`Devour.ModSettingsMenu.dll` 和 `Devour.ModSettingsMenu.Localization.json` 各放一份到 `BepInEx/plugins/`，将 `Devour.VRMAvatarMod.Localization.json` 与 VRM 插件 DLL 放在一起。界面和配置说明跟随游戏的 24 种语言，缺失翻译时使用英文。
+已发布的 1.1.0 不含统一设置菜单。使用开发版时，请安装 [DEVOUR Localization API](https://github.com/CQMHV/DEVOUR-LocalizationAPI) 和支持自定义页面的 [DEVOUR Mod Settings Menu](https://github.com/CQMHV/DEVOUR-ModSettingsMenu)。将 `Devour.LocalizationAPI.dll`、`Devour.ModSettingsMenu.dll` 和 `Devour.ModSettingsMenu.Localization.json` 各放一份到 `BepInEx/plugins/`，将 `Devour.VRMAvatarMod.Localization.json` 与 VRM 插件 DLL 放在一起。界面和配置说明跟随游戏的 24 种语言，缺失翻译时使用英文。
 
 主菜单和对局内都可以打开 **选项 → 模组设置 → VRM**。
 

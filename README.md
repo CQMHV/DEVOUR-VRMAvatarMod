@@ -8,7 +8,7 @@ Wear a VRM 1.0 avatar in DEVOUR on Windows x64. Preview your player in **Appeara
 
 ## Development build settings
 
-The published 1.1.0 package predates the unified menu. For a development build, install DEVOUR Localization API and DEVOUR Mod Settings Menu with custom page support. Place one copy each of `Devour.LocalizationAPI.dll`, `Devour.ModSettingsMenu.dll` and `Devour.ModSettingsMenu.Localization.json` in `BepInEx/plugins/`. Keep `Devour.VRMAvatarMod.Localization.json` beside the VRM DLL. The interface and configuration descriptions follow all 24 DEVOUR languages. Missing translations use English.
+The published 1.1.0 package predates the unified menu. For a development build, install [DEVOUR Localization API](https://github.com/CQMHV/DEVOUR-LocalizationAPI) and [DEVOUR Mod Settings Menu](https://github.com/CQMHV/DEVOUR-ModSettingsMenu) with custom page support. Place one copy each of `Devour.LocalizationAPI.dll`, `Devour.ModSettingsMenu.dll` and `Devour.ModSettingsMenu.Localization.json` in `BepInEx/plugins/`. Keep `Devour.VRMAvatarMod.Localization.json` beside the VRM DLL. The interface and configuration descriptions follow all 24 DEVOUR languages. Missing translations use English.
 
 Open **Options → Mod Settings → VRM** from the main menu or during a match.
 
