@@ -39,7 +39,7 @@ internal static class EmoteFillTests
             light.cullingMask == 123 && !light.gameObject.activeSelf && light.enabled;
         void Begin(float length, int layer = 9) => fill.Begin(light, camera, layer, origin, direction, length);
         Begin(3.1f);
-        check(light.isActiveAndEnabled && light.cullingMask == (1 << 9), "F5 lights only the avatar layer");
+        check(light.isActiveAndEnabled && light.cullingMask == (1 << 9), "third person lights only the avatar layer");
         check(Math.Abs(light.transform.position.Z - 2.8f) < .0001f && light.intensity == .8f,
             "standard shoulder view keeps the native light within range");
         Begin(.6f);
@@ -60,13 +60,13 @@ internal static class EmoteFillTests
         fill.Begin(light, new Transform(), 9, origin, direction, 3);
         check(Restored(), "another camera cannot borrow the emote light");
         fill.Begin(null, camera, 9, origin, direction, 3);
-        check(Restored(), "missing light does not break F5");
+        check(Restored(), "missing light does not break third person");
 
         light.gameObject.SetActive(true);
-        foreach (bool f5 in new[] { true, false })
+        foreach (bool thirdPerson in new[] { true, false })
         {
-            var mode = LocalView.Select(false, true, true, f5, true);
-            check(mode.Show && !mode.OffsetCamera, "native emote owns camera even when F5 changes");
+            var mode = LocalView.Select(false, true, true, thirdPerson, true);
+            check(mode.Show && !mode.OffsetCamera, "native emote owns camera even when third person changes");
             Begin(3);
             fill.Restore();
             check(light.isActiveAndEnabled && light.transform.localPosition == initial &&
@@ -74,7 +74,7 @@ internal static class EmoteFillTests
         }
         light.enabled = false;
         Begin(3);
-        check(light.isActiveAndEnabled, "inactive component can illuminate F5 after an emote");
+        check(light.isActiveAndEnabled, "inactive component can illuminate third person after an emote");
         fill.Restore();
         check(light.gameObject.activeSelf && !light.enabled && light.transform.localPosition == initial,
             "restore component without disabling the object");
@@ -102,38 +102,38 @@ internal static class EmoteFillTests
         var owner = new Transform();
         var rig = new Animator { Visible = true };
         using var view = new AvatarView(rig, [], null);
-        using (var f5 = new ThirdPerson())
+        using (var thirdPerson = new ThirdPerson())
         {
-            f5.Prepare(main, owner, view);
+            thirdPerson.Prepare(main, owner, view);
             Camera.onPreCull.Invoke(other);
             check(!lamp.isActiveAndEnabled, "unrelated camera does not activate fill");
             Camera.onPreCull.Invoke(main);
             check(lamp.isActiveAndEnabled && main.transform.position.magnitude > 3 &&
-                Math.Abs(lamp.transform.position.magnitude - 1.2f) < .001f, "F5 offsets the camera and lights the avatar");
+                Math.Abs(lamp.transform.position.magnitude - 1.2f) < .001f, "third person offsets the camera and lights the avatar");
             Camera.onPostRender.Invoke(other);
-            check(lamp.isActiveAndEnabled, "unrelated camera does not end the F5 pass");
+            check(lamp.isActiveAndEnabled, "unrelated camera does not end the third person pass");
             Camera.onPostRender.Invoke(main);
-            check(!lamp.isActiveAndEnabled && main.transform.position == default, "F5 post render resets both transforms");
+            check(!lamp.isActiveAndEnabled && main.transform.position == default, "third person post render resets both transforms");
             Plugin.NightFill.Value = 0;
             Camera.onPreCull.Invoke(main);
-            check(!lamp.isActiveAndEnabled && main.transform.position != default, "scene-only lighting still offsets F5");
+            check(!lamp.isActiveAndEnabled && main.transform.position != default, "scene-only lighting still offsets third person");
             Camera.onPostRender.Invoke(main);
             Plugin.NightFill.Value = .08f;
             Camera.onPreCull.Invoke(main);
-            f5.Prepare(null, owner, view);
+            thirdPerson.Prepare(null, owner, view);
             check(!lamp.isActiveAndEnabled && main.transform.position == default, "missed post render cleans up on prepare");
             lamp.gameObject.SetActive(true);
             Camera.onPreCull.Invoke(main);
             Camera.onPostRender.Invoke(main);
             check(lamp.isActiveAndEnabled && main.transform.position == default, "native emote retains control");
-            f5.Prepare(main, owner, view);
+            thirdPerson.Prepare(main, owner, view);
             Camera.onPreCull.Invoke(main);
             check(lamp.isActiveAndEnabled && main.transform.position == default, "active emote light prevents a late offset");
             lamp.gameObject.SetActive(false);
             Camera.onPreCull.Invoke(main);
-            check(lamp.isActiveAndEnabled, "F5 resumes after emote");
+            check(lamp.isActiveAndEnabled, "third person resumes after emote");
         }
-        check(!lamp.isActiveAndEnabled && main.transform.position == default, "F5 disposal during render restores state");
+        check(!lamp.isActiveAndEnabled && main.transform.position == default, "third person disposal during render restores state");
         UnityEngine.Object.World.Remove(scene);
     }
 }

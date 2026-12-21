@@ -51,18 +51,18 @@ try
         MonsterSceneRole.IsAccessory("AzazelNathanMask"), "hide horns and mask");
     Require(!MonsterSceneRole.IsAccessory("scissors") && !MonsterSceneRole.IsAccessory("SM_Machete_01") &&
         !MonsterSceneRole.IsAccessory("SM_RitualBook_01_Cover_LOD0"), "preserve cinematic props");
-    foreach (bool f5 in new[] { false, true })
+    foreach (bool thirdPerson in new[] { false, true })
     {
-        var normal = new LocalView(f5, f5);
-        Require(LocalView.Select(false, true, false, f5, true) == normal, "normal camera");
+        var normal = new LocalView(thirdPerson, thirdPerson);
+        Require(LocalView.Select(false, true, false, thirdPerson, true) == normal, "normal camera");
         foreach (bool camera in new[] { false, true })
-            Require(LocalView.Select(false, true, true, f5, camera) == new LocalView(true, false),
+            Require(LocalView.Select(false, true, true, thirdPerson, camera) == new LocalView(true, false),
                 "stock emote owns camera and displays avatar");
-        Require(LocalView.Select(false, true, false, f5, true) == normal, "return from emote");
-        Require(LocalView.Select(false, true, false, !f5, true) == new LocalView(!f5, !f5), "F5 changed during emote");
-        Require(LocalView.Select(false, false, true, f5, true) == default, "lost character");
-        Require(LocalView.Select(false, true, false, f5, false) == default, "inactive gameplay camera");
-        Require(LocalView.Select(true, true, false, f5, false) == new LocalView(true, false), "lobby unchanged");
+        Require(LocalView.Select(false, true, false, thirdPerson, true) == normal, "return from emote");
+        Require(LocalView.Select(false, true, false, !thirdPerson, true) == new LocalView(!thirdPerson, !thirdPerson), "third person changed during emote");
+        Require(LocalView.Select(false, false, true, thirdPerson, true) == default, "lost character");
+        Require(LocalView.Select(false, true, false, thirdPerson, false) == default, "inactive gameplay camera");
+        Require(LocalView.Select(true, true, false, thirdPerson, false) == new LocalView(true, false), "lobby unchanged");
     }
     (nint State, int Connection)[] players = [(11, 0), (12, 7), (13, 8)];
     Require(BodyIdentity.Match(players, 12, 7) == 1, "scene exact state");

@@ -12,7 +12,7 @@ internal sealed class ModelAssets : IDisposable
 {
     private readonly List<Object> owned = new();
     private readonly List<(Material Material, Color Fill)> fills = new();
-    private bool lit;
+    private float appliedFill;
     private readonly List<(Material Material, int Original)> depthCandidates = new();
 
     private void ApplyDepthFix(object sender, EventArgs args)
@@ -24,15 +24,16 @@ internal sealed class ModelAssets : IDisposable
 
     public void SetNightFill(bool enabled)
     {
-        if (lit == enabled) return;
+        float amount = enabled ? Plugin.NightFill.Value : 0;
+        if (appliedFill == amount) return;
         foreach (var (material, color) in fills)
         {
             if (!material) continue;
-            material.SetColor("_EmissionColor", enabled ? color : Color.black);
-            if (enabled) material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor", new Color(color.r * amount, color.g * amount, color.b * amount, 1));
+            if (amount > 0) material.EnableKeyword("_EMISSION");
             else material.DisableKeyword("_EMISSION");
         }
-        lit = enabled;
+        appliedFill = amount;
     }
     private readonly List<(int Node, int[] Bones, Mesh Mesh, Material[] Materials, FaceBinding[] Face)> groups = new();
     public readonly Part[] Parts;
@@ -140,8 +141,7 @@ internal sealed class ModelAssets : IDisposable
         }
         mat.SetColor("_Color", new Color(c[0], c[1], c[2], c[3]));
         // Add a small floor to avatar albedo in unlit areas without adding lights to the world.
-        float fill = Plugin.NightFill.Value;
-        fills.Add((mat, new Color(c[0] * fill, c[1] * fill, c[2] * fill, 1)));
+        fills.Add((mat, new Color(c[0], c[1], c[2], 1)));
         mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
         void Float(string property, float value) { if (mat.HasProperty(property)) mat.SetFloat(property, value); }
         Float("_Glossiness", 0.12f);

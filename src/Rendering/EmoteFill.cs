@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Devour.VRMAvatarMod.Rendering;
 
-// Borrow the gameplay camera's own emote light only for the F5 render pass.
+// Borrow the gameplay camera's own emote light only for the third-person render pass.
 internal sealed class EmoteFill
 {
     public const float MinCameraDistance = .55f;
