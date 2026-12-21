@@ -5,7 +5,7 @@
 | DEVOUR | Steam desktop, Windows x64, 6.0.37 |
 | Unity | 2022.3.62f2, IL2CPP |
 | BepInEx | Unity IL2CPP win-x64 6.0.0-be.794 |
-| Development dependencies | DEVOUR Localization API and DEVOUR Mod Settings Menu with custom page support |
+| Required plugins | DEVOUR Localization API and DEVOUR Mod Settings Menu with custom page support |
 
 Protocol 5 requires the same protocol on the host and participating guests. Earlier versions do not exchange model IDs with this build.
 

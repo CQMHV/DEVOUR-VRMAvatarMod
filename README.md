@@ -2,13 +2,13 @@
 
 [简体中文](README.zh-CN.md) · [Player guide](docs/Play.txt) · [Model format](docs/Models.md) · [Compatibility](docs/Compatibility.md) · [Changelog](CHANGELOG.md) · [Attribution](NOTICE.md)
 
-**1.1.0 · Bring your own self-contained VRM 1.0 model.** Install the loader separately.
+**1.2.0 · Bring your own self-contained VRM 1.0 model.** Install the loader separately.
 
 Wear a VRM 1.0 avatar in DEVOUR on Windows x64. Preview your player in **Appearance → VRM** and select **Equip** to save.
 
-## Development build settings
+## Required plugins and settings
 
-The published 1.1.0 package predates the unified menu. For a development build, install [DEVOUR Localization API](https://github.com/CQMHV/DEVOUR-LocalizationAPI) and [DEVOUR Mod Settings Menu](https://github.com/CQMHV/DEVOUR-ModSettingsMenu) with custom page support. Place one copy each of `Devour.LocalizationAPI.dll`, `Devour.ModSettingsMenu.dll` and `Devour.ModSettingsMenu.Localization.json` in `BepInEx/plugins/`. Keep `Devour.VRMAvatarMod.Localization.json` beside the VRM DLL. The interface and configuration descriptions follow all 24 DEVOUR languages. Missing translations use English.
+Install [DEVOUR Localization API](https://github.com/CQMHV/DEVOUR-LocalizationAPI) and [DEVOUR Mod Settings Menu](https://github.com/CQMHV/DEVOUR-ModSettingsMenu) with custom page support. Place one copy each of `Devour.LocalizationAPI.dll`, `Devour.ModSettingsMenu.dll` and `Devour.ModSettingsMenu.Localization.json` in `BepInEx/plugins/`. Keep `Devour.VRMAvatarMod.Localization.json` beside the VRM DLL. The interface and configuration descriptions follow all 24 DEVOUR languages. Missing translations use English.
 
 Open **Options → Mod Settings → VRM** from the main menu or during a match.
 
@@ -46,7 +46,7 @@ Close the game. Open Steam → DEVOUR → Manage → Browse local files.
 1. If needed, install [BepInEx 6 IL2CPP for Windows x64](https://builds.bepinex.dev/projects/bepinex_be), launch the game once and exit. The single-player build was tested with DEVOUR 6.0.37, Unity 2022.3.62f2 and BepInEx 6.0.0-be.794.
 2. Extract the win-x64 ZIP beside `DEVOUR.exe`. Merge folders and keep your own models. Copy trusted, self-contained VRM 1.0 files into `DEVOUR-VRMAvatarMod/Models/`.
 3. In the VRM tab, click a card to preview it. Choose **Equip** (穿戴) to wear it, **Refresh** (刷新) to rescan or **Restore** (恢复原版) to clear your selection. Only an equipped model is saved.
-4. To uninstall, exit the game and remove `BepInEx/plugins/Devour.VRMAvatarMod/Devour.VRMAvatarMod.dll`. For development builds, remove its translation JSON as well. Keep shared dependencies used by other mods.
+4. To uninstall, exit the game and remove `BepInEx/plugins/Devour.VRMAvatarMod/Devour.VRMAvatarMod.dll`. Remove its translation JSON as well. Keep shared dependencies used by other mods.
 
 The **Depth fix** (深度修复) button in the VRM tab toggles the local depth fix. It defaults to on, applies immediately and saves your choice. Turn it off if hair overlaps incorrectly.
 

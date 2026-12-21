@@ -2,13 +2,13 @@
 
 [English](README.md) · [安装指南](docs/Play.txt) · [模型格式](docs/Models.md) · [测试范围](docs/Compatibility.md) · [更新日志](CHANGELOG.md) · [许可与来源](NOTICE.md)
 
-**1.1.0 · 不含模型。** 请自行准备带贴图的 VRM 1.0 文件。加载器需另装。
+**1.2.0 · 不含模型。** 请自行准备带贴图的 VRM 1.0 文件。加载器需另装。
 
 在 Windows x64 桌面版 DEVOUR 中，用本地 VRM 1.0 模型替换角色。打开 **外观 → VRM** 试穿，点击「穿戴」保存。
 
-## 开发版的模组设置
+## 前置模组与设置
 
-已发布的 1.1.0 不含统一设置菜单。使用开发版时，请安装 [DEVOUR Localization API](https://github.com/CQMHV/DEVOUR-LocalizationAPI) 和支持自定义页面的 [DEVOUR Mod Settings Menu](https://github.com/CQMHV/DEVOUR-ModSettingsMenu)。将 `Devour.LocalizationAPI.dll`、`Devour.ModSettingsMenu.dll` 和 `Devour.ModSettingsMenu.Localization.json` 各放一份到 `BepInEx/plugins/`，将 `Devour.VRMAvatarMod.Localization.json` 与 VRM 插件 DLL 放在一起。界面和配置说明跟随游戏的 24 种语言，缺失翻译时使用英文。
+请安装 [DEVOUR Localization API](https://github.com/CQMHV/DEVOUR-LocalizationAPI) 和支持自定义页面的 [DEVOUR Mod Settings Menu](https://github.com/CQMHV/DEVOUR-ModSettingsMenu)。将 `Devour.LocalizationAPI.dll`、`Devour.ModSettingsMenu.dll` 和 `Devour.ModSettingsMenu.Localization.json` 各放一份到 `BepInEx/plugins/`，将 `Devour.VRMAvatarMod.Localization.json` 与 VRM 插件 DLL 放在一起。界面和配置说明跟随游戏的 24 种语言，缺失翻译时使用英文。
 
 主菜单和对局内都可以打开 **选项 → 模组设置 → VRM**。
 
@@ -69,8 +69,8 @@
 
 - 支持子目录、嵌入式 PNG/JPEG、标准人形骨骼、每顶点最多四个骨骼权重、VRM 眨眼预设和 SpringBone。模型原点应位于脚下，网格须包含法线。请使用有权使用的模型。
 - 直接放入的文件按内容识别，改名不影响选择。如果需要固定 ID，在独立模型子目录放一个 `avatar.json`，内容如 `{"id":"studio.avatar","model":"MyAvatar.vrm"}`。同一 ID 的多个文件会一起列入异常。模型缺失时恢复游戏显示，修复文件后点击「刷新」。
-- 选择存储于 `BepInEx/config/devour.vrmavatarmod.cfg`。开发版可直接调整「补光亮度」(`NightFill`)，默认 0.08，范围 0 至 0.4。第三人称渲染时会借用原版表情灯，做动作时仍由游戏控制灯光和镜头。设为 0 后，第三人称只使用场景照明。
-- 运行日志见 `BepInEx/LogOutput.log`，查找 `DEVOUR-VRMAvatarMod`。卸载时先退出游戏，移除 `BepInEx/plugins/Devour.VRMAvatarMod/Devour.VRMAvatarMod.dll`。开发版还应移除对应翻译文件。模型、配置和其他模组需要的前置可保留。
+- 选择存储于 `BepInEx/config/devour.vrmavatarmod.cfg`。可直接调整「补光亮度」(`NightFill`)，默认 0.08，范围 0 至 0.4。第三人称渲染时会借用原版表情灯，做动作时仍由游戏控制灯光和镜头。设为 0 后，第三人称只使用场景照明。
+- 运行日志见 `BepInEx/LogOutput.log`，查找 `DEVOUR-VRMAvatarMod`。卸载时先退出游戏，移除 `BepInEx/plugins/Devour.VRMAvatarMod/Devour.VRMAvatarMod.dll`。还应移除对应翻译文件。模型、配置和其他模组需要的前置可保留。
 
 ## 原生 Humanoid 动画
 

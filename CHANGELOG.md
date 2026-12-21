@@ -1,6 +1,10 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.0]
+
+### Installation
+
+Close DEVOUR and install both required plugins listed below. Merge the two folders in the ZIP into the game folder. Keep your existing models. Update all participants for protocol 5. The package does not include models or BepInEx.
 
 ### Mod settings
 
@@ -12,7 +16,7 @@
 - Use localized game map names on every individual target. Opt into in-game idle previews per target.
 - Upgrade avatar sharing to protocol 5. Both peers must update. Guests can choose their personal monster models for one round.
 - Third person is now a saved setting. Depth fix and fill brightness update during play.
-- The interface and configuration descriptions follow all 24 DEVOUR languages. Development builds require DEVOUR Localization API and DEVOUR Mod Settings Menu with custom page support. Keep each plugin's translation file beside its DLL.
+- The interface and configuration descriptions follow all 24 DEVOUR languages. Install [DEVOUR Localization API](https://github.com/CQMHV/DEVOUR-LocalizationAPI/releases/latest) and [DEVOUR Mod Settings Menu](https://github.com/CQMHV/DEVOUR-ModSettingsMenu/releases/latest) with custom page support. Keep each plugin's translation file beside its DLL.
 
 ## [1.1.0]
 
