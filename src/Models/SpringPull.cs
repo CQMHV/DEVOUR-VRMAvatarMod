@@ -9,6 +9,7 @@ internal sealed class SpringPull
     public readonly int[] Path;
     public readonly Vector3[] Points;
     public readonly float[] Lengths;
+    public Vector3 Target;
     public bool Pinned { get; private set; }
 
     public SpringPull(SpringSegment[] segments, int tip)
@@ -29,26 +30,26 @@ internal sealed class SpringPull
     }
 
     // Bounded FABRIK passes. SpringPlayer projects against the model's colliders afterwards.
-    public void Solve(Vector3 target)
+    public void Solve()
     {
         var root = Points[0];
         float reach = 0;
         foreach (float length in Lengths) reach += length;
-        if (Vector3.DistanceSquared(root, target) >= reach * reach)
+        if (Vector3.DistanceSquared(root, Target) >= reach * reach)
         {
-            var axis = SpringSolver.Direction(target - root, Vector3.UnitY);
+            var axis = SpringSolver.Direction(Target - root, Vector3.UnitY);
             for (int i = 0; i < Lengths.Length; i++) Points[i + 1] = Points[i] + axis * Lengths[i];
             return;
         }
         for (int pass = 0; pass < 8; pass++)
         {
-            Points[^1] = target;
+            Points[^1] = Target;
             for (int i = Lengths.Length - 1; i >= 0; i--)
                 Points[i] = Points[i + 1] + SpringSolver.Direction(Points[i] - Points[i + 1], -Vector3.UnitY) * Lengths[i];
             Points[0] = root;
             for (int i = 0; i < Lengths.Length; i++)
                 Points[i + 1] = Points[i] + SpringSolver.Direction(Points[i + 1] - Points[i], Vector3.UnitY) * Lengths[i];
-            if (Vector3.DistanceSquared(target, Points[^1]) < 1e-8f) break;
+            if (Vector3.DistanceSquared(Target, Points[^1]) < 1e-8f) break;
         }
     }
 

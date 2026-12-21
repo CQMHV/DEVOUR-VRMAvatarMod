@@ -4,6 +4,7 @@ using Devour.VRMAvatarMod.Models;
 using Devour.VRMAvatarMod.Rendering;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using Menu = Horror.Menu;
 using Object = UnityEngine.Object;
@@ -213,6 +214,55 @@ internal sealed partial class Appearance(Session session) : IDisposable
         if (item != null && item.ModelId != session.Active) pending = Task.Run(item.Load);
     }
 
+    private static bool OnControl(Vector2 mouse)
+    {
+        var events = EventSystem.current;
+        if (!events) return false;
+        var pointer = new PointerEventData(events) { position = mouse };
+        var hits = new Il2CppSystem.Collections.Generic.List<RaycastResult>();
+        events.RaycastAll(pointer, hits);
+        for (int i = 0; i < hits.Count; i++)
+        {
+            var obj = hits[i].gameObject;
+            if (obj && (obj.GetComponentInParent<Selectable>() || obj.GetComponentInParent<ScrollRect>())) return true;
+        }
+        return false;
+    }
+
+    private readonly SpringPointer pointer = new();
+    public void ClearPointer() => pointer.Clear();
+
+    internal void Interact(List<AvatarView> views, bool wardrobe)
+    {
+        if (wardrobe || !menu)
+        {
+            pointer.Clear();
+            return;
+        }
+        var loader = menu.outfitPreviewLoader;
+        Camera camera = null;
+        if (open && loader && loader.isVisible)
+        {
+            camera = loader.outfitCamera;
+            pointer.Add(preview?.InteractiveSprings);
+        }
+        else if (views.Count != 0 && menu.mainCamera && menu.lobbyCanvasGroup && menu.lobbyCanvasGroup.blocksRaycasts &&
+                 (!loader || !loader.isVisible) && (!menu.optionsCanvasGroup || !menu.optionsCanvasGroup.blocksRaycasts))
+        {
+            camera = menu.mainCamera.GetComponent<Camera>();
+            foreach (var view in views) pointer.Add(view.InteractiveSprings);
+        }
+        if (!camera || !camera.isActiveAndEnabled || camera.stereoEnabled)
+        {
+            pointer.Clear();
+            return;
+        }
+        bool blocked = Input.GetMouseButtonDown(0) && OnControl(Input.mousePosition);
+        if (pointer.Tick(camera, camera.pixelRect, blocked) && open && loader && loader.objectRotator)
+            loader.objectRotator.isRotating = false;
+        pointer.Apply();
+    }
+
     public void Animate()
     {
         if (!open || !menu) return;
@@ -254,6 +304,7 @@ internal sealed partial class Appearance(Session session) : IDisposable
 
     private void DropPreview()
     {
+        pointer.Clear();
         pending = null;
         preview?.Dispose();
         preview = null;
@@ -265,6 +316,7 @@ internal sealed partial class Appearance(Session session) : IDisposable
     public void Dispose()
     {
         Close();
+        pointer.Clear();
         foreach (var (button, handler) in hooks)
             if (button) button.onClick.RemoveListener(handler);
         hooks.Clear();

@@ -27,6 +27,10 @@ namespace UnityEngine
     internal sealed class Camera : Behaviour
     {
         public Transform transform = new();
+        public float nearClipPlane => .1f;
+        public float farClipPlane => 10;
+        public Vector3 WorldToViewportPoint(Vector3 v) => v;
+        public Vector3 ViewportToWorldPoint(Vector3 v) => v;
         public static CameraCallback onPreCull, onPostRender;
         internal sealed class CameraCallback(Action<Camera> handler)
         {

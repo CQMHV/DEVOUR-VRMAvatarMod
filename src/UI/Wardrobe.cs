@@ -38,6 +38,7 @@ internal sealed class Wardrobe(Session session) : ICustomPage
 
     public void Open(CustomPageContext page)
     {
+        session.WardrobeOpen = true;
         context = page;
         var menu = Object.FindObjectOfType<Horror.Menu>();
         style = menu && menu.outfitTitle ? menu.outfitTitle : page.TitleStyle;
@@ -302,6 +303,7 @@ internal sealed class Wardrobe(Session session) : ICustomPage
 
     public void Dispose()
     {
+        session.WardrobeOpen = false;
         disposed = true;
         stage?.Dispose();
         foreach (var card in cards) card?.Dispose();

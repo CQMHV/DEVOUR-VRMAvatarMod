@@ -35,6 +35,7 @@ internal sealed class PreviewStage : IDisposable
     private readonly ModelAssets assets;
     private float yaw, zoom = 1, nextFrame;
     private readonly RawImage output;
+    private readonly SpringPointer pointer = new();
     private Vector2 last;
     private bool dragging, transferred;
 
@@ -129,6 +130,7 @@ internal sealed class PreviewStage : IDisposable
 
     public void SetPose(IdleProfile? profile)
     {
+        pointer.Clear();
         MotionFailed = false;
         nextFrame = 0;
         if (profile == null)
@@ -261,7 +263,12 @@ internal sealed class PreviewStage : IDisposable
         var canvas = output.canvas;
         Camera ui = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
         bool inside = RectTransformUtility.RectangleContainsScreenPoint(rect, point, ui);
-        if (Input.GetMouseButtonDown(0)) dragging = inside;
+        var bottom = RectTransformUtility.WorldToScreenPoint(ui, rect.TransformPoint(rect.rect.min));
+        var top = RectTransformUtility.WorldToScreenPoint(ui, rect.TransformPoint(rect.rect.max));
+        pointer.Add(springs);
+        bool grabbed = pointer.Tick(camera, new Rect(bottom.x, bottom.y, top.x - bottom.x, top.y - bottom.y), false);
+        if (Input.GetMouseButtonDown(0)) dragging = inside && !grabbed;
+        if (grabbed) nextFrame = 0;
         if (!Input.GetMouseButton(0)) dragging = false;
         if (dragging && !Input.GetMouseButtonDown(0)) Adjust((point.x - last.x) * .45f, 0);
         if (inside && Input.mouseScrollDelta.y != 0) Adjust(0, Input.mouseScrollDelta.y * .12f);
@@ -286,6 +293,7 @@ internal sealed class PreviewStage : IDisposable
         if (!playing) chest.localRotation = rest * Quaternion.Euler(Mathf.Sin(now * 1.9f) * .85f, 0, 0);
         var (seconds, reset) = clock.Step(now);
         // Run after the final body pose and turntable rotation, before rendering.
+        pointer.Apply();
         springs?.Animate(hip.position, seconds, reset);
         face.Animate(null, seconds, reset);
         // Cover the silhouette even for crawling actors. Measure before yaw

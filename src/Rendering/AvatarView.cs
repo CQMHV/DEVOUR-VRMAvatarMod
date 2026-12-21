@@ -28,6 +28,7 @@ internal sealed class AvatarView : IDisposable
     private readonly MonsterDissolve dissolve;
     private bool visible, disposed;
     private readonly int layer;
+    public SpringPlayer InteractiveSprings => !disposed && visible && anchor && anchor.activeInHierarchy ? springs : null;
     public int AvatarLayer => visible && anchor ? layer : -1;
 
     public bool Matches(CharacterLoader player) =>

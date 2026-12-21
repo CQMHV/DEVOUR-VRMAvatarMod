@@ -7,6 +7,9 @@ namespace UnityEngine
 {
     internal readonly record struct Vector3(float X, float Y, float Z)
     {
+        public float x => X;
+        public float y => Y;
+        public float z => Z;
         public float magnitude => MathF.Sqrt(X * X + Y * Y + Z * Z);
         public static Vector3 operator /(Vector3 a, float b) => a * (1f / b);
         public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);

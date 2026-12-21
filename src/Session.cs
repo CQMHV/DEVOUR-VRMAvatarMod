@@ -25,7 +25,9 @@ internal sealed class Session : IDisposable
     private CharacterLoader player, matchPlayer;
     private Camera camera;
     private ThirdPerson thirdPerson;
-    private bool lobby;
+    private bool lobby, pointerWarning;
+    internal bool WardrobeOpen { get; set; }
+    private readonly List<AvatarView> lobbyViews = new();
     private bool wasEmoting;
     private bool IsEmoting => !lobby && player && player.isActiveAndEnabled &&
         player.behaviour && player.behaviour.emoteStateActive;
@@ -252,6 +254,19 @@ internal sealed class Session : IDisposable
     {
         Monsters.Animate();
         SceneBodies.Animate();
+        lobbyViews.Clear();
+        if (lobby && !WardrobeOpen)
+        {
+            if (view != null) lobbyViews.Add(view);
+            remotes.CollectLobbyViews(lobbyViews);
+        }
+        try { appearance.Interact(lobbyViews, WardrobeOpen); }
+        catch (Exception error)
+        {
+            appearance.ClearPointer();
+            if (!pointerWarning) Plugin.Logger.LogWarning("[Lobby springs] " + error);
+            pointerWarning = true;
+        }
         remotes.Animate();
         appearance.Animate();
         try

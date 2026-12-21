@@ -60,7 +60,7 @@ internal sealed class SpringPlayer
     public Vector3 Tail(int i) => nodes[rig.Segments[i].Tail].position;
     public SpringPull Grab(int i) => new(rig.Segments, i);
 
-    public void Pull(SpringPull pull, Point target)
+    public void Pull(SpringPull pull)
     {
         goals ??= new Point?[states.Length];
         pull.Points[0] = ToPoint(Head(pull.Path[0]));
@@ -70,7 +70,7 @@ internal sealed class SpringPlayer
             pull.Lengths[j] = states[index].Length;
             pull.Points[j + 1] = ToPoint(Tail(index));
         }
-        pull.Solve(target);
+        pull.Solve();
         for (int j = 0; j < pull.Path.Length; j++) goals[pull.Path[j]] = pull.Points[j + 1];
     }
 

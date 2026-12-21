@@ -67,6 +67,12 @@ internal sealed class RemotePlayers : IDisposable
         }
     }
 
+    public void CollectLobbyViews(List<AvatarView> views)
+    {
+        foreach (var peer in peers.Values)
+            if (peer.View != null) views.Add(peer.View);
+    }
+
     public void Animate()
     {
         foreach (var peer in peers.Values) peer.Animate();
@@ -84,6 +90,7 @@ internal sealed class RemotePlayers : IDisposable
         private Task<Model> pending = Task.Run(entry.Load);
         private ModelAssets assets;
         private AvatarView view;
+        public AvatarView View => view;
         private BindingRetry retry;
 
         public bool Matches(CharacterLoader target, Entry model) =>
