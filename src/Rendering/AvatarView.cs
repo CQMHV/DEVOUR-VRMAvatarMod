@@ -11,7 +11,10 @@ internal sealed class AvatarView : IDisposable
     private readonly GameObject anchor;
     private readonly CharacterLoader loader;
     private readonly Animator animator;
-    private readonly Avatar sourceAvatar, targetAvatar;
+    private readonly Avatar sourceAvatar, targetAvatar, corpseAvatar;
+    private readonly DollBehaviour doll;
+    private readonly Transform dollHead;
+    private readonly Vector3 headScale;
     private readonly PoseHandle reader, writer;
     private readonly Il2CppStructArray<float> muscles = new(HumanTrait.MuscleCount);
     private readonly bool preview;
@@ -37,15 +40,17 @@ internal sealed class AvatarView : IDisposable
 
     public AvatarView(Animator animator, IEnumerable<SkinnedMeshRenderer> skins, ModelAssets model, CharacterLoader player = null,
         bool sceneBody = false, Renderer[] accessories = null, SkinnedMeshRenderer[] monsterParts = null,
-        HumanoidRig? skeleton = null)
+        HumanoidRig? skeleton = null, DollBehaviour doll = null)
     {
         loader = player;
         preview = !player;
         outfit = preview ? null : player.loadedOutfit;
-        if (!animator || !animator.isHuman) throw new InvalidDataException("Expected a humanoid player.");
+        this.doll = doll;
+        bool corpse = animator && !animator.isHuman && animator.avatar && animator.avatar.name == "CorpseAvatar";
+        if (!animator || (!animator.isHuman && !corpse)) throw new InvalidDataException("Expected a humanoid player.");
         this.animator = animator;
         sourceAvatar = animator.avatar;
-        (poseRoot, srcHip) = skeleton ?? new HumanoidRig(animator.transform, animator.GetBoneTransform(HumanBodyBones.Hips));
+        (poseRoot, srcHip) = skeleton ?? new HumanoidRig(animator.transform, corpse ? CorpseRig.Hips(animator) : animator.GetBoneTransform(HumanBodyBones.Hips));
         if (!srcHip || (!preview && player.hipsTransform != srcHip)) throw new InvalidDataException("Player skeleton not ready.");
         foreach (var skin in skins)
             if (skin && skin.sharedMesh) parts.Add(skin);
@@ -68,13 +73,19 @@ internal sealed class AvatarView : IDisposable
             targetAvatar = PoseHandle.Build(anchor, description);
             targetAvatar.hideFlags |= HideFlags.DontUnloadUnusedAsset;
             if (!float.IsFinite(height) || height <= 0) throw new InvalidDataException("Invalid avatar height.");
-            humanScale = animator.humanScale;
+            if (doll)
+            {
+                dollHead = target[BoneSlot.Head];
+                headScale = dollHead.localScale;
+            }
+            if (corpse) (corpseAvatar, humanScale) = CorpseRig.Build(animator);
+            else humanScale = animator.humanScale;
             float scale = humanScale * (preview && !sceneBody ? 1.72f : 1.84f) / height;
             if (!float.IsFinite(scale) || scale <= 0) throw new InvalidDataException("Invalid avatar scale.");
             // Inherit the pose root's authored scale once, including Zara's human armature.
             root.SetParent(poseRoot, false);
             root.localScale = Vector3.one * scale;
-            reader = new PoseHandle(sourceAvatar, poseRoot);
+            reader = new PoseHandle(corpse ? corpseAvatar : sourceAvatar, poseRoot);
             writer = new PoseHandle(targetAvatar, root);
             if (model.Springs is { Segments.Length: > 0 } rig)
                 springs = new SpringPlayer(rig, nodes, Mathf.Abs(root.lossyScale.x));
@@ -100,6 +111,9 @@ internal sealed class AvatarView : IDisposable
         body = inverse * (body - root.localPosition / humanScale);
         rotation = inverse * rotation;
         writer.Set(ref body, ref rotation, muscles);
+        if (doll && dollHead && doll.HeadRenderers is { Length: > 0 } heads)
+            dollHead.localScale = heads.Any(h => h && h.enabled && h.gameObject.activeInHierarchy)
+                ? headScale : headScale * .0001f;
         springs?.Animate(dstHip.position, Time.deltaTime, !visible);
         face.Animate(loader, Time.deltaTime, !visible);
         dissolve?.Tick();
@@ -137,6 +151,7 @@ internal sealed class AvatarView : IDisposable
         dissolve?.Dispose();
         writer?.Dispose();
         reader?.Dispose();
+        if (corpseAvatar) Object.Destroy(corpseAvatar);
         if (targetAvatar) Object.Destroy(targetAvatar);
         if (anchor) Object.Destroy(anchor);
     }

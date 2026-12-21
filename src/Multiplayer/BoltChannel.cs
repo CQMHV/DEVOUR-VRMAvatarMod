@@ -141,7 +141,7 @@ internal static class BoltChannel
         return sync;
     }
 
-    public static AvatarProtocol Tick(float now, string active, CharacterLoader[] players, CharacterLoader local)
+    public static AvatarProtocol Tick(float now, string active, CharacterLoader[] players, CharacterLoader local, MonsterOutfits outfits)
     {
         try
         {
@@ -188,7 +188,7 @@ internal static class BoltChannel
                     if (peer == 0) continue;
                     actors[id] = peer;
                 }
-                sync.HostTick(links.Keys.ToHashSet(), actors, active, Plugin.Monsters, now, Send);
+                sync.HostTick(links.Keys.ToHashSet(), actors, active, outfits, now, Send);
             }
             return sync;
         }

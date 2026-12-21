@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using System.Reflection;
+using Devour.VRMAvatarMod;
 using Devour.VRMAvatarMod.Models;
 using Devour.VRMAvatarMod.Multiplayer;
 using Devour.VRMAvatarMod.Rendering;
@@ -36,7 +37,7 @@ internal static class SceneTests
         World.World.Add(remote);
         remote.animator.Failures = 2;
         using var peers = new RemotePlayers();
-        void Poll() { peers.Tick(catalog, "studio.test", local); peers.Animate(); }
+        void Poll() { peers.Tick(catalog, "studio.test", local, default); peers.Animate(); }
         Until(() => remote.animator.Attempts > 0, Poll);
         Poll();
         Expect(remote.animator.Attempts == 1, "peer retry is throttled");
@@ -171,6 +172,60 @@ internal static class SceneTests
         Tick();
         Expect(!sam.Visible && ghosts.All(g => !g.Visible), "ending cleanup");
         CheckZara(Scan, Tick, Expect);
+        var toy = new DollBehaviour();
+        var spirit = new PurgatoryGhostBehaviour { m_Animator = new() };
+        var corpse = new PurgatoryCorpseBehaviour { m_Animator = new() };
+        corpse.m_Animator.avatar.name = "CorpseAvatar";
+        corpse.m_Animator.avatar.isHuman = false;
+        World.World.AddRange([toy, spirit, corpse]);
+        Plugin.Monsters = new("studio.test", "studio.test");
+        Scan();
+        Expect(!toy.animator.Visible && spirit.m_Animator.Visible && corpse.m_Animator.Visible, "purgatory and offering separation");
+        Plugin.Monsters = new("", "", Offering: "studio.test");
+        Scan();
+        Expect(toy.animator.Visible && !spirit.m_Animator.Visible && !corpse.m_Animator.Visible, "offering only");
+        toy.BodyRenderers[0].enabled = false;
+        Tick();
+        Expect(!toy.animator.Visible, "consumed toy hidden");
+        World.World.RemoveAll(o => o == toy || o == spirit || o == corpse);
+        var future = new SurvivalDemonBehaviour();
+        future.animator.avatar.name = "UnlistedHumanoid";
+        var ghost = new Animator { avatar = new Avatar { name = "GhostAvatar" } };
+        var animal = new Animator { avatar = new Avatar { name = "Animal", isHuman = false } };
+        var enemy = new EntityEventListener<IEnemyBasicState>();
+        enemy.gameObject.Rigs = [ghost, animal];
+        World.World.AddRange([future, enemy]);
+        Plugin.Monsters = new("studio.test", "studio.test", new Dictionary<Target, string>
+        {
+            [Target.Inmate] = MonsterOutfits.Original, [Target.Ghost] = MonsterOutfits.Original
+        });
+        Scan();
+        Expect(future.animator.Visible && !ghost.Visible && !animal.Visible && !inmate.Visible,
+            "unlisted humanoid inherits, live and scene stock overrides");
+        Plugin.Monsters = new("studio.test", "", new Dictionary<Target, string>
+        {
+            [Target.Ghost] = "studio.test", [Target.Inmate] = "studio.test"
+        });
+        Scan();
+        Expect(!future.animator.Visible && ghost.Visible && inmate.Visible && !animal.Visible,
+            "individual selections above stock category");
+        Plugin.Monsters = new("studio.test", "studio.test");
+        Scan();
+        Expect(future.animator.Visible && ghost.Visible && inmate.Visible, "inheriting after reset");
+        monsters.Toggle();
+        Expect(!monsters.Guest && !monsters.Personal, "host cannot enable a guest override");
+        Photon.Bolt.BoltNetwork.Server = new();
+        Scan();
+        monsters.Toggle();
+        Expect(monsters.Guest && monsters.Personal, "guest can use personal monster choices");
+        Scan();
+        Expect(monsters.Personal, "next scan preserves the round override");
+        monsters.Toggle();
+        Expect(monsters.Guest && !monsters.Personal, "guest can follow host again");
+        monsters.Toggle();
+        Photon.Bolt.BoltNetwork.Server = null;
+        Scan();
+        Expect(!monsters.Guest && !monsters.Personal, "override cleared on disconnect");
         World.World.Clear();
         check(errors.Count == 0, string.Join(", ", errors));
     }

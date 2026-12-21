@@ -15,7 +15,7 @@ internal sealed class RemotePlayers : IDisposable
     private float nextPoll;
     private bool warned;
 
-    public void Tick(Catalog catalog, string active, CharacterLoader local)
+    public void Tick(Catalog catalog, string active, CharacterLoader local, MonsterOutfits outfits)
     {
         float now = Time.unscaledTime;
         if (now < nextPoll) return;
@@ -24,7 +24,7 @@ internal sealed class RemotePlayers : IDisposable
         {
             var players = BoltNetwork.IsRunning && !BoltNetwork.IsSinglePlayer
                 ? Object.FindObjectsOfType<CharacterLoader>().ToArray() : Array.Empty<CharacterLoader>();
-            var sync = BoltChannel.Tick(now, active, players, local);
+            var sync = BoltChannel.Tick(now, active, players, local, outfits);
             if (sync != room)
             {
                 Dispose();

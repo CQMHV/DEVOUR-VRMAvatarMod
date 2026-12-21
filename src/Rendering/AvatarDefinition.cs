@@ -27,6 +27,11 @@ internal static class AvatarDefinition
                 limit = new HumanLimit { m_UseDefaultValues = 1 }
             });
         }
+        return Describe(human, skeleton);
+    }
+
+    internal static HumanDescription Describe(List<HumanBone> human, Il2CppReferenceArray<SkeletonBone> skeleton)
+    {
         return new HumanDescription
         {
             human = new Il2CppReferenceArray<HumanBone>(human.ToArray()),
@@ -37,7 +42,7 @@ internal static class AvatarDefinition
         };
     }
 
-    private static SkeletonBone Joint(Transform node, string parent) => new()
+    internal static SkeletonBone Joint(Transform node, string parent) => new()
     {
         name = node.name, parentName = parent, position = node.localPosition,
         rotation = node.localRotation, scale = node.localScale

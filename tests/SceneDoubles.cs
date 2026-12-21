@@ -101,6 +101,8 @@ namespace UnityEngine.SceneManagement
 
 namespace Photon.Bolt
 {
+    internal class IEnemyBasicState { }
+    internal class EntityEventListener<T> : Behaviour { public BoltEntity entity { get; set; } }
     internal class BoltEntity : UObject
     {
         public bool HasControl { get; set; }
@@ -120,9 +122,9 @@ namespace Photon.Bolt
     {
         public static bool IsRunning => true;
         public static bool IsSinglePlayer => false;
-        public static bool IsServer => true;
-        public static BoltNetwork Server => null;
-        public nint Pointer => 0;
+        public static bool IsServer => Server == null;
+        public static BoltNetwork Server { get; set; }
+        public nint Pointer => 1;
     }
 }
 
@@ -173,6 +175,15 @@ internal class AzazelZaraBehaviour : SurvivalAzazelBehaviour
     public GameObject humanForm = new();
     public SkinnedMeshRenderer[] santaHatRenderers = [];
 }
+internal class PurgatoryGhostBehaviour : Behaviour { public Animator m_Animator { get; set; } }
+internal class CorpseBehaviour : Behaviour { public Animator m_Animator { get; set; } }
+internal class PurgatoryCorpseBehaviour : Behaviour { public Animator m_Animator { get; set; } }
+internal class DollBehaviour : Behaviour
+{
+    public Animator animator = new();
+    public SkinnedMeshRenderer[] BodyRenderers = [new()], HeadRenderers = [new()];
+    public MeshRenderer[] EyeRenderers = [new()];
+}
 internal class SurvivalDemonBehaviour : Behaviour
 {
     public Rigidbody[] rigRigidbodies = [];
@@ -207,7 +218,7 @@ namespace Devour.VRMAvatarMod
 {
     internal static class Plugin
     {
-        public static MonsterOutfits Monsters => new("studio.test", "studio.test");
+        public static MonsterOutfits Monsters { get; set; } = new("studio.test", "studio.test");
         public static TestLogger Logger { get; } = new();
         public static class NightFill { public static float Value = .08f; }
         internal class TestLogger
@@ -223,7 +234,7 @@ namespace Devour.VRMAvatarMod.Multiplayer
     internal static class BoltChannel
     {
         private static readonly AvatarProtocol Room = new(true, Guid.NewGuid());
-        public static AvatarProtocol Tick(float now, string active, CharacterLoader[] players, CharacterLoader local)
+        public static AvatarProtocol Tick(float now, string active, CharacterLoader[] players, CharacterLoader local, MonsterOutfits outfits)
         {
             Room.HostTick(new HashSet<nint>(), new Dictionary<ulong, nint> { [1] = 0 }, active, default, now, (_, _) => { });
             return Room;
@@ -245,7 +256,7 @@ namespace Devour.VRMAvatarMod.Rendering
         public AvatarView(CharacterLoader player, ModelAssets assets) : this(player.animator, player.skinnedMeshRenderers, assets) { }
         public AvatarView(Animator rig, SkinnedMeshRenderer[] skins, ModelAssets assets,
             bool sceneBody = false, Renderer[] accessories = null, SkinnedMeshRenderer[] monsterParts = null,
-            HumanoidRig? skeleton = null)
+            HumanoidRig? skeleton = null, DollBehaviour doll = null)
         {
             this.rig = rig;
             rig.Skeleton = skeleton;

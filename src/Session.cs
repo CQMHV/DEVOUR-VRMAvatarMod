@@ -166,7 +166,7 @@ internal sealed class Session : IDisposable
             nextCheck = Time.unscaledTime + .5f;
             FindPlayer();
         }
-        remotes.Tick(Catalog, Active, lobby || !matchPlayer ? player : matchPlayer);
+        remotes.Tick(Catalog, Active, lobby || !matchPlayer ? player : matchPlayer, Monsters.Advertised);
         Monsters.Update(Catalog, remotes.Monsters);
         try { wardrobe.Update(Monsters.Director); }
         catch (Exception error)
