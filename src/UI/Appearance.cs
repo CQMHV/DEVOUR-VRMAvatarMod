@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+using Devour.LocalizationAPI;
 using Devour.VRMAvatarMod.Models;
 using Devour.VRMAvatarMod.Rendering;
 using UnityEngine;
@@ -12,23 +13,8 @@ namespace Devour.VRMAvatarMod.UI;
 
 internal sealed partial class Appearance(Session session) : IDisposable
 {
-    private Target target;
-    private Button policyButton;
-    private Text policyLabel, targetLabel, depthLabel;
-    private string ActiveId => session.SelectedId(target);
-
-    private void CycleTarget()
-    {
-        target = target switch { Target.Player => Target.Boss, Target.Boss => Target.Demon, _ => Target.Player };
-        Choose(catalog.Find(ActiveId) ?? catalog.Models.FirstOrDefault());
-    }
-
-    private void SetMonster(string id)
-    {
-        if (target == Target.Boss) Plugin.Boss.Value = id;
-        else if (target == Target.Demon) Plugin.Demon.Value = id;
-        dirty = true;
-    }
+    private Text depthLabel;
+    private string ActiveId => session.Active;
 
     private Menu menu;
     private Button tab, equip, clear, refresh;
@@ -46,10 +32,11 @@ internal sealed partial class Appearance(Session session) : IDisposable
     private ModelAssets trial;
     private Animator rig;
     private AvatarView preview;
-    private string error;
+    private bool previewFailed;
+    private int languageRevision = -1;
     private bool dirty;
     private string lastActive;
-    private string summary;
+    private LocalizedText summary;
 
     private void Listen(Button button, Action action)
     {
@@ -67,7 +54,7 @@ internal sealed partial class Appearance(Session session) : IDisposable
     private void Fail(Exception ex)
     {
         Plugin.Logger.LogError(ex);
-        error = "载入失败，请查看日志";
+        previewFailed = true;
         DropPreview();
     }
 
@@ -87,7 +74,20 @@ internal sealed partial class Appearance(Session session) : IDisposable
             Close();
             return;
         }
-        if (!tab) Mount();
+        if (LocalizationApi.CurrentLanguage == null) return;
+        if (!tab)
+        {
+            Mount();
+            languageRevision = -1;
+        }
+        if (languageRevision != LocalizationApi.Revision)
+        {
+            Strings.RefreshFont(menu.outfitTitle, tab.transform, details, grid, footer);
+            clear.GetComponentInChildren<Text>(true).text = Strings.Get("action.restore");
+            refresh.GetComponentInChildren<Text>(true).text = Strings.Get("action.refresh");
+            author.text = selected?.Info.Author ?? Strings.Get("model.local");
+            languageRevision = LocalizationApi.Revision;
+        }
         if (!open)
         {
             ObserveClothes();
@@ -106,19 +106,15 @@ internal sealed partial class Appearance(Session session) : IDisposable
             catch (Exception ex) { Fail(ex); }
         }
 
-        depthLabel.text = Plugin.DepthFix.Value ? "深度修复 · 开" : "深度修复 · 关";
-        bool monster = target != Target.Player;
-        targetLabel.text = target switch { Target.Boss => "对象 · 主怪 >", Target.Demon => "对象 · 小怪 >", _ => "对象 · 玩家 >" };
-        policyButton.gameObject.SetActive(session.Monsters.Guest);
-        policyLabel.text = session.Monsters.Personal ? "本局用我的" : "跟随房主";
+        depthLabel.text = Strings.Get(Plugin.DepthFix.Value ? "depth.on" : "depth.off");
         bool worn = selected != null && ActiveId == selected.ModelId;
-        equip.interactable = !worn && !session.Busy && preview != null && (monster || trial != null);
+        equip.interactable = !worn && !session.Busy && preview != null && trial != null;
         clear.interactable = !session.Busy && !string.IsNullOrEmpty(ActiveId);
         refresh.interactable = !session.Busy && pending == null;
-        equipLabel.text = monster ? (worn ? "已设置" : "设置") : (worn ? "已穿戴" : "穿戴");
-        string hint = !monster ? summary : session.Monsters.Guest && !session.Monsters.Personal
-            ? "保存个人设置 · F6 本局改用我的" : "仅替换人形怪物 · 使用玩家骨架预览";
-        status.text = error ?? (session.Busy ? session.Status : pending != null ? "正在加载…" : hint);
+        equipLabel.text = Strings.Get(worn ? "action.equipped" : "action.equip");
+        string hint = summary.Value;
+        status.text = previewFailed ? Strings.Get("status.readError") :
+            session.Busy ? session.Status : pending != null ? Strings.Get("status.loading") : hint;
         if (!dirty && lastActive == ActiveId) return;
         dirty = false;
         lastActive = ActiveId;
@@ -157,7 +153,6 @@ internal sealed partial class Appearance(Session session) : IDisposable
         var scroll = menu.outfitViewScrollRect;
         original = scroll.content;
         savedScroll = scroll.verticalNormalizedPosition;
-        target = Target.Player;
         open = true;
         original.gameObject.SetActive(false);
         scroll.StopMovement();
@@ -200,8 +195,8 @@ internal sealed partial class Appearance(Session session) : IDisposable
         DropPreview();
         RemoveCards();
         catalog = session.Catalog;
-        summary = catalog.Models.Count == 0 ? "请将 VRM 1.0 文件放入 Models 目录" :
-            $"本地模型  {catalog.Models.Count}     异常  {catalog.Issues.Count}";
+        summary = catalog.Models.Count == 0 ? Strings.Catalog["model.empty"] :
+            Strings.Catalog.Bind("model.count", catalog.Models.Count, catalog.Issues.Count);
         foreach (var entry in catalog.Models) Card(entry);
         grid.anchoredPosition = Vector2.zero;
         Choose(catalog.Find(ActiveId) ?? catalog.Models.FirstOrDefault());
@@ -212,9 +207,9 @@ internal sealed partial class Appearance(Session session) : IDisposable
         DropPreview();
         selected = item;
         dirty = true;
-        error = null;
+        previewFailed = false;
         title.text = item?.Info.Name ?? "VRM";
-        author.text = item?.Info.Author ?? "本地模型";
+        author.text = item?.Info.Author ?? Strings.Get("model.local");
         if (item != null && item.ModelId != session.Active) pending = Task.Run(item.Load);
     }
 
@@ -227,7 +222,7 @@ internal sealed partial class Appearance(Session session) : IDisposable
 
     private void ShowPreview()
     {
-        if (error != null || selected == null || pending != null) return;
+        if (previewFailed || selected == null || pending != null) return;
         var model = trial ?? (selected.ModelId == session.Active ? session.Current : null);
         if (model == null) return;
         if (!rig || !rig.isActiveAndEnabled)
@@ -251,11 +246,6 @@ internal sealed partial class Appearance(Session session) : IDisposable
     private void Equip()
     {
         if (preview == null || session.Busy || selected == null) return;
-        if (target != Target.Player)
-        {
-            SetMonster(selected.ModelId);
-            return;
-        }
         if (trial == null) return;
         var transfer = trial;
         trial = null;

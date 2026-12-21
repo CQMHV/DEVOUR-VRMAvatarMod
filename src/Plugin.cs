@@ -99,11 +99,6 @@ public sealed class Driver(IntPtr ptr) : MonoBehaviour(ptr)
         catch (Exception error) { Stop(error); }
     }
 
-    private void OnGUI()
-    {
-        if (!stopped) session?.DrawMonsterNotice();
-    }
-
     private void LateUpdate()
     {
         try { session?.Animate(); }

@@ -30,7 +30,7 @@ internal sealed partial class Appearance
         TextAnchor alignment = TextAnchor.MiddleCenter)
     {
         var label = Element(parent, "Label", x, y, w, h).gameObject.AddComponent<Text>();
-        label.font = style.font;
+        label.font = Strings.Font(style);
         label.color = style.color;
         label.fontSize = size;
         label.resizeTextForBestFit = true;
@@ -60,7 +60,7 @@ internal sealed partial class Appearance
     {
         var rect = Element(footer, name, x, 7, width, 24);
         var button = Control(rect, menu.outfitButton, action);
-        Label(rect, name, 0, 0, width, 24, 11, TextAnchor.MiddleCenter);
+        Label(rect, "", 0, 0, width, 24, 11, TextAnchor.MiddleCenter);
         return button;
     }
 
@@ -95,34 +95,27 @@ internal sealed partial class Appearance
         var stock = menu.outfitTitle.transform.parent.GetComponent<RectTransform>();
         details = Element(stock.parent, "VRM Details", 30, 15, 300, 85);
         details.gameObject.SetActive(false);
-        title = Label(details, "", 0, 0, 151, 35, 23);
-        var slotRect = Element(details, "Target", 157, 3, 83, 25);
-        Control(slotRect, menu.outfitButton, CycleTarget);
-        targetLabel = Label(slotRect, "", 0, 0, 83, 25, 11, TextAnchor.MiddleCenter);
-        var policyRect = Element(details, "Monster policy", 157, 35, 83, 24);
-        policyButton = Control(policyRect, menu.outfitButton, session.Monsters.Toggle);
-        policyLabel = Label(policyRect, "", 0, 0, 83, 24, 10, TextAnchor.MiddleCenter);
+        title = Label(details, "", 0, 0, 240, 35, 23);
         title.color = menu.outfitCharacterNameLabel.color;
-        author = Label(details, "", 0, 35, 155, 24, 14);
+        author = Label(details, "", 0, 35, 240, 24, 14);
         status = Label(details, "", 0, 62, 240, 20, 11);
         footer = Element(scroll.transform.parent, "VRM Actions", 0, 0, 245, 30);
         footer.gameObject.SetActive(false);
         footer.anchorMin = footer.anchorMax = footer.pivot = Vector2.zero;
         footer.anchoredPosition = new Vector2(0, -10);
-        equip = ActionButton("穿戴", 0, 46, Equip);
+        equip = ActionButton("Equip", 0, 46, Equip);
         equipLabel = equip.GetComponentInChildren<Text>(true);
-        clear = ActionButton("恢复原版", 50, 61, () =>
+        clear = ActionButton("Restore", 50, 53, () =>
         {
-            if (target == Target.Player) session.Clear();
-            else SetMonster("");
+            session.Clear();
             Choose(null);
         });
-        refresh = ActionButton("刷新", 115, 40, () =>
+        refresh = ActionButton("Refresh", 107, 51, () =>
         {
             Choose(null);
             session.Refresh();
         });
-        var depth = ActionButton("深度修复", 159, 80, () =>
+        var depth = ActionButton("Depth", 162, 83, () =>
         {
             Plugin.DepthFix.Value = !Plugin.DepthFix.Value;
         });

@@ -19,10 +19,8 @@ internal sealed class MonsterViews : IDisposable
     private MonsterOutfits choice;
     internal MonsterOutfits Advertised { get; private set; }
     private Survival survival;
-    public Survival Director => survival;
     private SceneRoots roots;
-    private float nextScan, noticeUntil;
-    private string notice;
+    private float nextScan;
     private bool failed;
     public bool Guest => policy.Guest;
     public bool Personal => policy.Personal;
@@ -32,21 +30,12 @@ internal sealed class MonsterViews : IDisposable
         if (!Guest) return;
         policy.Toggle();
         nextScan = 0;
-        notice = Personal ? "F6   Monster models: mine (this round)" : "F6   Monster models: host";
-        noticeUntil = Time.unscaledTime + 3;
-    }
-
-    public void DrawNotice()
-    {
-        if (notice != null && Time.unscaledTime < noticeUntil && Guest)
-            GUI.Box(new Rect((Screen.width - 340) / 2f, 40, 340, 30), notice);
     }
 
     public void Update(Catalog catalog, MonsterOutfits host)
     {
         try
         {
-            if (Input.GetKeyDown(KeyCode.F6)) Toggle();
             // Poll only the director references between scans. A newly spawned
             // intro actor must not wait for another world-wide object search.
             if (Time.unscaledTime < nextScan && !groups.Values.Any(g => g.LoadCompleted) &&
@@ -58,9 +47,7 @@ internal sealed class MonsterViews : IDisposable
             var menu = running ? Object.FindObjectOfType<SurvivalLobbyController>() : null;
             bool lobby = menu && menu.m_SurvivalPlayer;
             var match = running && !lobby ? Object.FindObjectOfType<Survival>() : null;
-            bool previous = Personal;
             policy.Observe(server, match, lobby);
-            if (previous != Personal) notice = null;
             if (!match || (guest && server == 0))
             {
                 Dispose();

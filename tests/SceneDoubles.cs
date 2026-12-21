@@ -82,11 +82,6 @@ namespace UnityEngine
         public Transform rootBone { get; set; }
     }
     internal static class Time { public static float unscaledTime; }
-    internal enum KeyCode { F6 }
-    internal static class Input { public static bool GetKeyDown(KeyCode key) => false; }
-    internal static class Screen { public const int width = 1920; }
-    internal record struct Rect(float X, float Y, float W, float H);
-    internal static class GUI { public static void Box(Rect area, string text) { } }
 }
 
 namespace UnityEngine.SceneManagement

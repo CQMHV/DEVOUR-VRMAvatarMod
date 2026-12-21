@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+using Devour.ModSettingsMenu;
+
+namespace Devour.VRMAvatarMod.UI;
+
+internal sealed class VrmSettings : IDisposable
+{
+    private readonly Session session;
+    private IDisposable registration;
+    private bool guest;
+
+    internal VrmSettings(Session session)
+    {
+        this.session = session;
+        Update();
+    }
+
+    internal void Update()
+    {
+        // Only a guest has a per-round host policy. Catalog changes are
+        // reflected by the open wardrobe and never rebuild the menu.
+        if (registration != null && guest == session.Monsters.Guest) return;
+        registration?.Dispose();
+        guest = session.Monsters.Guest;
+        var text = Strings.Catalog;
+        registration = SettingsMenu.Register(ModInfo.Id, text["mod.name"], mod =>
+        {
+            mod.AddCustomPage(text["page.models"], () => new Wardrobe(session), () =>
+            {
+                session.Clear();
+                foreach (var slot in Enum.GetValues<Target>())
+                    if (slot != Target.Player) session.SetMonster(slot, "");
+            });
+            var display = mod.AddPage(text["page.display"]);
+            if (guest)
+                display.AddToggle(text["option.monsters"], false, () => session.Monsters.Personal, value =>
+                {
+                    if (session.Monsters.Guest && value != session.Monsters.Personal) session.Monsters.Toggle();
+                }, text["policy.personal"], text["policy.host"]);
+            display.AddToggle(text["option.third"], false, () => Plugin.UseThirdPerson.Value,
+                value => Plugin.UseThirdPerson.Value = value);
+            display.AddToggle(text["option.depth"], true, () => Plugin.DepthFix.Value,
+                value => Plugin.DepthFix.Value = value);
+            display.AddSlider(text["option.light"], 0, .4f, .01f, .08f,
+                () => Plugin.NightFill.Value, value => Plugin.NightFill.Value = value);
+        });
+    }
+
+    public void Dispose()
+    {
+        registration?.Dispose();
+        registration = null;
+    }
+}

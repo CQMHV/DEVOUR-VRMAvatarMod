@@ -3,6 +3,7 @@ using Devour.VRMAvatarMod.Models;
 using Devour.VRMAvatarMod.Multiplayer;
 using Devour.VRMAvatarMod.Rendering;
 using Devour.VRMAvatarMod.UI;
+using Devour.LocalizationAPI;
 using UnityEngine;
 using Object = UnityEngine.Object;
 using CameraController = Opsive.UltimateCharacterController.Camera.CameraController;
@@ -12,9 +13,9 @@ namespace Devour.VRMAvatarMod;
 internal sealed class Session : IDisposable
 {
     private readonly Appearance appearance;
-    private readonly MatchWardrobe wardrobe;
+    private readonly VrmSettings settings;
     internal MonsterViews Monsters { get; } = new();
-    public void DrawMonsterNotice() => Monsters.DrawNotice();
+
     private readonly RemotePlayers remotes = new();
     private Task<Catalog> scan;
     private Task<Model> load;
@@ -32,46 +33,60 @@ internal sealed class Session : IDisposable
     private string lastError;
     public Catalog Catalog { get; private set; } = new();
     public string Active { get; private set; } = "";
-    public string Status { get; private set; } = "";
-    public bool IsError { get; private set; }
+    private LocalizedText message;
+    public string Status => message.Value;
     public bool Busy => scan != null || load != null;
 
     public string SelectedId(Target target) => target switch
     {
         Target.Boss => Plugin.Boss.Value,
         Target.Demon => Plugin.Demon.Value,
-        _ => Active
+        Target.Offering => Plugin.Offering.Value,
+        Target.Player => Active,
+        _ => Plugin.Overrides[target].Value
     };
+
+    internal void SetMonster(Target target, string id)
+    {
+        var entry = target switch
+        {
+            Target.Boss => Plugin.Boss,
+            Target.Demon => Plugin.Demon,
+            Target.Offering => Plugin.Offering,
+            _ => Plugin.Overrides[target]
+        };
+        entry.Value = id;
+    }
 
     public Session()
     {
         appearance = new Appearance(this);
-        wardrobe = new MatchWardrobe(this);
         Refresh();
+        settings = new VrmSettings(this);
     }
 
-    private void Message(string text, bool error = false)
+    private void Message(LocalizedText text, bool error = false)
     {
-        Status = text;
-        IsError = error;
-
-        if (error) Plugin.Logger.LogWarning(text);
+        message = text;
+        if (error) Plugin.Logger.LogWarning(LocalizationApi.CurrentLanguage == null ? text.Key : text.Value);
     }
 
-    public void Refresh()
+    private bool browseOnly;
+    public void Refresh(bool browse = false)
     {
         if (Busy) return;
         lastError = null;
+        browseOnly = browse;
         string path = Plugin.Folder;
         scan = Task.Run(() => Catalog.Scan(path));
-        Message("正在扫描本地模型…");
+        Message(Strings.Catalog["status.scanning"]);
     }
 
-    internal void Select(Entry entry)
+    private void Select(Entry entry)
     {
         if (Busy) return;
         load = Task.Run(entry.Load);
-        Message("正在载入 " + entry.Info.Name + "…");
+        Message(Strings.Catalog.Bind("status.load", entry.Info.Name));
     }
 
     public void Clear()
@@ -80,7 +95,7 @@ internal sealed class Session : IDisposable
         Release();
         Plugin.Selection.Value = "";
         if (matchPlayer) SceneBodies.Remember(matchPlayer, null);
-        Message("已恢复游戏角色。");
+        Message(Strings.Catalog["status.restored"]);
     }
 
     private void Release()
@@ -102,14 +117,15 @@ internal sealed class Session : IDisposable
             scan = null;
             Catalog = finished.GetAwaiter().GetResult();
             foreach (var error in Catalog.Issues) Plugin.Logger.LogWarning(error);
-            Message($"找到 {Catalog.Models.Count} 个模型，{Catalog.Issues.Count} 个异常文件。");
+            Message(Strings.Catalog.Bind("model.count", Catalog.Models.Count, Catalog.Issues.Count));
+            if (browseOnly) return;
             string id = Plugin.Selection.Value;
             if (id.Length == 0) return;
             if (Catalog.Find(id) is { } entry) Select(entry);
             else
             {
                 Release();
-                Message("未找到已选模型，当前使用游戏角色。检查文件后请点击刷新。", true);
+                Message(Strings.Catalog["status.missing"], true);
             }
         }
         if (load is { IsCompleted: true } loaded)
@@ -142,7 +158,7 @@ internal sealed class Session : IDisposable
         lastError = null;
         Plugin.Selection.Value = Active;
         if (matchPlayer) SceneBodies.Remember(matchPlayer, Catalog.Find(Active));
-        Message($"已穿戴 {info.Name}。在选角界面预览，进入对局后按 F5 查看。");
+        Message(Strings.Catalog.Bind("status.equipped", info.Name));
     }
 
     public void Update()
@@ -151,7 +167,7 @@ internal sealed class Session : IDisposable
         catch (Exception error)
         {
             Plugin.Logger.LogError(error);
-            Message("模型读取失败 · " + error.Message, true);
+            Message(Strings.Catalog["status.readError"], true);
         }
         try { appearance.Update(); }
         catch (Exception error)
@@ -168,26 +184,7 @@ internal sealed class Session : IDisposable
         }
         remotes.Tick(Catalog, Active, lobby || !matchPlayer ? player : matchPlayer, Monsters.Advertised);
         Monsters.Update(Catalog, remotes.Monsters);
-        try { wardrobe.Update(Monsters.Director); }
-        catch (Exception error)
-        {
-            wardrobe.Dispose();
-            Plugin.Logger.LogError(error);
-        }
-        if (!lobby && camera && view != null && Input.GetKeyDown(KeyCode.F5))
-        {
-            if (thirdPerson == null)
-            {
-                thirdPerson = new ThirdPerson();
-                Message("已开启第三人称，再按 F5 切回第一人称。");
-            }
-            else
-            {
-                thirdPerson.Dispose();
-                thirdPerson = null;
-                Message("已切回第一人称。");
-            }
-        }
+        settings.Update();
     }
 
     private bool Ready() => player && player.hasLoadedOutfit && player.behaviour && player.behaviour.animator &&
@@ -217,11 +214,6 @@ internal sealed class Session : IDisposable
         {
             player = current;
             lastError = null;
-        }
-        if (!player || lobby)
-        {
-            thirdPerson?.Dispose();
-            thirdPerson = null;
         }
         // A cinematic can detach the gameplay camera without replacing the network player.
         if (!lobby && player) matchPlayer = player;
@@ -253,7 +245,7 @@ internal sealed class Session : IDisposable
         if (lastError == error.Message) return;
         lastError = error.Message;
         Plugin.Logger.LogError(error);
-        Message("角色绑定失败 · " + error.Message, true);
+        Message(Strings.Catalog["status.bindError"], true);
     }
 
     public void Animate()
@@ -265,8 +257,14 @@ internal sealed class Session : IDisposable
         try
         {
             bool emote = IsEmoting;
-            bool f5 = thirdPerson != null;
-            var mode = LocalView.Select(lobby, player, emote, f5, camera && camera.isActiveAndEnabled);
+            bool requested = Plugin.UseThirdPerson.Value && view != null;
+            var mode = LocalView.Select(lobby, player, emote, requested, camera && camera.isActiveAndEnabled);
+            if (mode.OffsetCamera) thirdPerson ??= new ThirdPerson();
+            else if (thirdPerson != null && (!requested || lobby || !player || !camera))
+            {
+                thirdPerson.Dispose();
+                thirdPerson = null;
+            }
             thirdPerson?.Prepare(mode.OffsetCamera ? camera : null, player ? player.transform : null, view);
             assets?.SetNightFill(!lobby && mode.Show);
             view?.Animate(mode.Show);
@@ -281,10 +279,10 @@ internal sealed class Session : IDisposable
 
     public void Dispose()
     {
+        settings.Dispose();
         SceneBodies.Clear();
         Monsters.Dispose();
         remotes.Dispose();
-        wardrobe.Dispose();
         appearance.Dispose();
         Release();
     }
