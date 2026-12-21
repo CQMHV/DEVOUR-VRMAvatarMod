@@ -52,7 +52,7 @@ internal sealed class Wardrobe(Session session) : ICustomPage
         for (int i = 0; i < tabs.Length; i++)
         {
             int index = i;
-            tabs[i] = ButtonAt(T(titles[i]), 201 + 164 * i, 5, 156, 36, () => Category(Categories[index]));
+            tabs[i] = ButtonAt(T(titles[i]), 194 + 137 * i, 5, 129, 36, () => Category(Categories[index]));
         }
         for (int i = 0; i < slots.Length; i++)
         {
