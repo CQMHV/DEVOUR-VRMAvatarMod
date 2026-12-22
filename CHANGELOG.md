@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Press F5 while wearing a VRM in a match to toggle the saved third-person setting.
+
 ## [1.2.0]
 
 ### Installation

@@ -186,7 +186,19 @@ internal sealed class Session : IDisposable
         }
         remotes.Tick(Catalog, Active, lobby || !matchPlayer ? player : matchPlayer, Monsters.Advertised);
         Monsters.Update(Catalog, remotes.Monsters);
+        UpdateCameraKeys();
         settings.Update();
+    }
+
+    private void UpdateCameraKeys()
+    {
+        bool switchView = Input.GetKeyDown(KeyCode.F5);
+        if (!switchView) return;
+        var local = player ? player.behaviour : null;
+        var ui = local ? local.gameUI : null;
+        if (!Application.isFocused || !ui || !LocalView.CanSwitch(lobby, view != null, camera && camera.isActiveAndEnabled,
+            WardrobeOpen || ui.UIOpen() || ui.EmotesIsOpen() || ui.isVoteActive)) return;
+        Plugin.UseThirdPerson.Value = !Plugin.UseThirdPerson.Value;
     }
 
     private bool Ready() => player && player.hasLoadedOutfit && player.behaviour && player.behaviour.animator &&

@@ -22,6 +22,11 @@ void Reject(Action action, string name)
 
 try
 {
+    Require(LocalView.CanSwitch(false, true, true, false), "switch view during gameplay");
+    Require(!LocalView.CanSwitch(true, true, true, false), "ignore view shortcut in lobby");
+    Require(!LocalView.CanSwitch(false, false, true, false), "ignore view shortcut without VRM");
+    Require(!LocalView.CanSwitch(false, true, false, false), "ignore view shortcut without gameplay camera");
+    Require(!LocalView.CanSwitch(false, true, true, true), "ignore view shortcut while browsing menus");
     EmoteFillTests.Run(Require);
     SpringTests.Run(Require);
     Require(MouthMotion.Level(false, false, 1) == 0 && MouthMotion.Level(true, true, 1) == 0,

@@ -3,6 +3,9 @@ namespace Devour.VRMAvatarMod.Rendering;
 
 internal readonly record struct LocalView(bool Show, bool OffsetCamera)
 {
+    public static bool CanSwitch(bool lobby, bool wearingVrm, bool cameraReady, bool menuOpen) =>
+        !lobby && wearingVrm && cameraReady && !menuOpen;
+
     public static LocalView Select(bool lobby, bool hasPlayer, bool emote, bool thirdPerson, bool cameraReady)
     {
         if (lobby) return new(true, false);
