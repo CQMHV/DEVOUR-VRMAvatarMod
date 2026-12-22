@@ -22,6 +22,13 @@ void Reject(Action action, string name)
 
 try
 {
+    var unitScale = new UnityEngine.Vector3(1, 1, 1);
+    var initial = new ScaleSample(unitScale, unitScale, unitScale, unitScale);
+    Require(!(initial with { World = new(1, .9999f, 1) }).ChangedFrom(initial), "ignore scale jitter");
+    Require((initial with { World = new(.75f, .75f, .75f) }).ChangedFrom(initial), "detect inherited shrink");
+    Require((initial with { Hip = new(1, .5f, 1) }).ChangedFrom(initial), "detect hip scaling");
+    Require((initial with { Model = new(1, 1, -1) }).ChangedFrom(initial), "detect model mirror");
+    Require((initial with { Local = new(0, 0, 0) }).ChangedFrom(initial), "detect collapsed pose");
     Require(LocalView.CanSwitch(false, true, true, false), "switch view during gameplay");
     Require(!LocalView.CanSwitch(true, true, true, false), "ignore view shortcut in lobby");
     Require(!LocalView.CanSwitch(false, false, true, false), "ignore view shortcut without VRM");

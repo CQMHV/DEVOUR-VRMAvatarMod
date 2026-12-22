@@ -26,6 +26,7 @@ internal sealed class AvatarView : IDisposable
     private readonly SpringPlayer springs;
     private readonly FacePlayer face = new();
     private readonly MonsterDissolve dissolve;
+    private readonly MonsterScaleTrace scaleTrace;
     private bool visible, disposed;
     private readonly int layer;
     public SpringPlayer InteractiveSprings
@@ -97,6 +98,12 @@ internal sealed class AvatarView : IDisposable
             root.localScale = Vector3.one * scale;
             reader = new PoseHandle(corpse ? corpseAvatar : sourceAvatar, poseRoot);
             writer = new PoseHandle(targetAvatar, root);
+            if (monsterParts != null)
+            {
+                scaleTrace = new MonsterScaleTrace(animator, poseRoot, srcHip, root, dstHip,
+                    monsterParts, model.ModelId, height, humanScale);
+                scaleTrace.Sample(true);
+            }
             if (model.Springs is { Segments.Length: > 0 } rig)
                 springs = new SpringPlayer(rig, nodes, Mathf.Abs(root.lossyScale.x), root, height, model.ModelId);
         }
@@ -127,12 +134,14 @@ internal sealed class AvatarView : IDisposable
         springs?.Animate(dstHip.position, Time.deltaTime, !visible);
         face.Animate(loader, Time.deltaTime, !visible);
         dissolve?.Tick();
+        bool wasVisible = visible;
         if (!visible)
         {
             anchor.SetActive(true);
             visible = true;
         }
-        else if (!grabbed) return;
+        scaleTrace?.Sample(false);
+        if (wasVisible && !grabbed) return;
         // Execution events can restore individual skins without changing the rig.
         foreach (var part in parts)
         {

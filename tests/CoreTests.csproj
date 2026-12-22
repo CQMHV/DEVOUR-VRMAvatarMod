@@ -4,6 +4,7 @@
         <OutputType>Exe</OutputType>
     </PropertyGroup>
     <ItemGroup>
+        <Compile Include="../src/Rendering/ScaleSample.cs" />
         <Compile Include="../src/UI/ModelSelection.cs;../src/UI/IdleProfile.cs;../src/UI/PreviewClock.cs" />
         <Compile Include="../src/Rendering/MonsterDissolve.cs;../src/Rendering/FacingLock.cs" />
         <Compile Include="../src/Rendering/SpringPointer.cs;../src/Rendering/EmoteFill.cs;../src/Rendering/ThirdPerson.cs" />
