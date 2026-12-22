@@ -229,7 +229,12 @@ namespace Devour.VRMAvatarMod.Multiplayer
 {
     internal static class BoltChannel
     {
-        public static void SendGrip(nint peer, uint id, byte[] frame) => throw new Exception("Unexpected send");
+        public static Action<nint, uint, byte[]> GripSender;
+        public static void SendGrip(nint peer, uint id, byte[] frame)
+        {
+            if (GripSender == null) throw new Exception("Unexpected send");
+            GripSender(peer, id, frame);
+        }
         private static readonly AvatarProtocol Room = new(true, Guid.NewGuid());
         public static AvatarProtocol Tick(float now, string active, CharacterLoader[] players, CharacterLoader local, MonsterOutfits outfits)
         {

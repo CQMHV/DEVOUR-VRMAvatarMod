@@ -10,7 +10,7 @@ internal readonly record struct Grip(ulong Entity, string Model, ushort Root, us
     public bool SameChain(Grip other) => Entity == other.Entity && Root == other.Root;
 }
 
-// Types 3 and 4 share the room nonce, ordered sequence and subscriber list with the avatar roster.
+// Types 3 and 4 share the room nonce and subscriber list with the avatar roster.
 // A client specifies the target, never the sender. Only the host owns the list of active handles.
 internal sealed partial class AvatarProtocol
 {
@@ -20,10 +20,51 @@ internal sealed partial class AvatarProtocol
     private readonly List<(nint Peer, float Time)> owners = new();
     private bool inLobby, dirty;
     private float nextDrag, nextSnapshot, refresh;
-    public IReadOnlyList<Grip> Grips => grips;
+    private readonly List<(Grip Request, float Until)> pending = new();
+    private readonly List<Grip> predicted = new(MaxGrips);
+    public IReadOnlyList<Grip> Grips => pending.Count == 0 ? grips : predicted;
+
+    public bool CanGrab(ulong entity, string model, int root)
+    {
+        if (!inLobby || model == null || Model(entity) != model) return false;
+        foreach (var grip in Grips)
+            if (grip.Entity == entity && grip.Root == root) return grip.Action == GripAction.Pin;
+        return Grips.Count < MaxGrips;
+    }
+
+    // Hold the local result across older in-flight snapshots. The host may
+    // reject a contested grab, so a prediction can never persist on its own.
+    private void Predict(float now, bool received)
+    {
+        if (pending.Count == 0) return;
+        predicted.Clear();
+        predicted.AddRange(grips);
+        // Apply releases before later pins that reuse the same capacity.
+        for (int i = 0; i < pending.Count;)
+        {
+            var (request, until) = pending[i];
+            int index = predicted.FindIndex(request.SameChain);
+            bool release = request.Action == GripAction.Release;
+            bool confirmed = release ? index < 0 : index >= 0 && predicted[index] == request;
+            if (now >= until || !Valid(request) || (received && confirmed) ||
+                (!release && index < 0 && predicted.Count >= MaxGrips))
+            {
+                pending.RemoveAt(i);
+                continue;
+            }
+            if (release)
+            {
+                if (index >= 0) predicted.RemoveAt(index);
+            }
+            else if (index >= 0) predicted[index] = request;
+            else predicted.Add(request);
+            i++;
+        }
+    }
 
     private void DropSprings(nint peer)
     {
+        pending.Clear();
         for (int i = grips.Count - 1; i >= 0; i--)
             if (!host || owners[i].Peer == peer) RemoveGrip(i);
     }
@@ -94,6 +135,7 @@ internal sealed partial class AvatarProtocol
         {
             grips.Clear();
             grips.AddRange(received);
+            Predict(now, true);
             refresh = now + 5;
         }
         return true;
@@ -109,6 +151,10 @@ internal sealed partial class AvatarProtocol
         using var writer = new BinaryWriter(bytes);
         writer.Write((byte)1);
         WriteGrip(writer, g);
+        pending.RemoveAll(p => p.Request.SameChain(g));
+        if (g.Action != GripAction.Drag)
+            pending.Add((g, now + 1.5f));
+        Predict(now, false);
         send(server, 0, Frame(3, bytes.ToArray()));
     }
 
@@ -119,6 +165,7 @@ internal sealed partial class AvatarProtocol
         {
             grips.Clear();
             owners.Clear();
+            pending.Clear();
             dirty = false;
             nextDrag = nextSnapshot = refresh = 0;
             return;
@@ -126,7 +173,8 @@ internal sealed partial class AvatarProtocol
         for (int i = grips.Count - 1; i >= 0; i--)
             if (!Valid(grips[i]) || (host ? grips[i].Action == GripAction.Drag && now - owners[i].Time > 1.5f : now > refresh))
                 RemoveGrip(i);
-        if (!host || now < nextSnapshot || (!dirty && (grips.Count == 0 || now < refresh))) return;
+        if (!host) { Predict(now, false); return; }
+        if (now < nextSnapshot || (!dirty && (grips.Count == 0 || now < refresh))) return;
         nextSnapshot = now + DragInterval;
         refresh = now + 1.5f;
         dirty = false;

@@ -154,5 +154,95 @@ internal static class SpringTests
         host.LobbyTick(false, now, Relay);
         host.Submit(g with { Model = "new.outfit" }, now, Relay);
         check(host.Grips.Count == 0, "no grabs in a match");
+
+        // Exercise real mouse frames with the two directions delivered independently.
+        host = new AvatarProtocol(true, session);
+        a = new AvatarProtocol(false, session);
+        b = new AvatarProtocol(false, session);
+        Join(a, 1, "model.a");
+        Join(b, 2, "model.b");
+        Roster();
+        Tick();
+        pointer.Clear();
+        UnityEngine.Time.unscaledTime = now;
+        var queue = new Queue<byte[]>();
+        BoltChannel.GripSender = (_, _, data) => queue.Enqueue(data);
+        Mouse(200, true, true, shared: a);
+        Mouse(240, false, true, true, shared: a);
+        Mouse(250, false, true, shared: a);
+        check(near.Applied?.Target == new Vector3(.7f, .6f, 1), "right up keeps predicted pin while left stays down");
+        Mouse(250, false, false, shared: a);
+        check(near.Applied != null && queue.Count == 2 && a.Grips.Single().Action == GripAction.Pin,
+            "left up after right up does not release guest pin");
+        var dragFrame = queue.Dequeue();
+        var pinFrame = queue.Dequeue();
+        check(host.Receive(1, dragFrame, now), "host accepts initial drag");
+        Tick();
+        check(a.Grips.Single().Action == GripAction.Pin && b.Grips.Single().Action == GripAction.Drag,
+            "older drag snapshot cannot undo pending pin");
+        now += 4;
+        Join(a, 1, "model.a");
+        Join(b, 2, "model.b");
+        check(host.Receive(1, pinFrame, now) && !host.Receive(1, pinFrame, now) &&
+            !host.Receive(1, dragFrame, now), "heartbeat ahead of pin preserves pin and rejects spring replays");
+        var rosters = new Dictionary<nint, byte[]>();
+        void QueueRoster() => host.HostTick(new HashSet<nint> { 1, 2 }, players, "host", default, now,
+            (peer, frame) => rosters[peer] = frame);
+        QueueRoster();
+        Tick();
+        check(host.Grips.Single().Action == GripAction.Pin && b.Grips.Single().Action == GripAction.Pin,
+            "guest pin confirmed by host and teammate");
+        foreach (var pair in rosters) Deliver(pair.Key, pair.Value);
+        check(!a.Receive(99, rosters[1], now), "replayed roster still rejected");
+        for (int round = 0; round < 4; round++)
+        {
+            now += 4.1f;
+            byte[] hello = null;
+            a.ClientTick(99, "model.a", now, (_, frame) => hello = frame);
+            a.Submit(g with { Action = GripAction.Pin }, now, Send);
+            check(hello != null && host.Receive(1, hello, now), "spring ahead of guest heartbeat");
+            Join(b, 2, "model.b");
+            QueueRoster();
+            Tick();
+            foreach (var pair in rosters) Deliver(pair.Key, pair.Value);
+            check(a.Model(102) == "model.b" && host.Model(101) == "model.a", "reordering across timeout keeps both models");
+        }
+        UnityEngine.Time.unscaledTime = now;
+        Mouse(200, true, true, shared: a);
+        Mouse(200, false, false, shared: a);
+        check(near.Applied == null, "pending unpin does not snap back");
+        while (queue.Count > 0) check(host.Receive(1, queue.Dequeue(), now), "guest unpin accepted");
+        Tick();
+        BoltChannel.GripSender = null;
+        Mouse(200, true, true, shared: host);
+        Mouse(240, false, false, true, shared: host);
+        check(host.Grips.Any(h => h.Root == 0 && h.Action == GripAction.Pin), "pin and left release in same frame");
+        Tick();
+        host.LobbyTick(false, now, Relay);
+        host.LobbyTick(true, now, Relay);
+        for (ushort i = 1; i <= 8; i++) host.Submit(g with { Root = i, Tip = i, Action = GripAction.Pin }, now, Relay);
+        Tick();
+        check(!Mouse(200, true, true, shared: host) && near.Applied == null &&
+            !a.CanGrab(102, "model.b", 0) && a.CanGrab(102, "model.b", 1), "full room blocks new grabs but keeps pins editable");
+        a.Submit(g with { Action = GripAction.Release }, now, (_, _, _) => { });
+        a.Submit(g with { Root = 0, Tip = 0, Action = GripAction.Pin }, now, (_, _, _) => { });
+        check(a.Grips.Count == 8 && a.Grips.Any(h => h.Root == 0) && a.Grips.All(h => h.Root != 1),
+            "pending release makes room for an immediate new pin");
+        now += 1.6f;
+        Tick();
+        host.Submit(g with { Action = GripAction.Release }, now, Relay);
+        Tick();
+        UnityEngine.Time.unscaledTime = now;
+        check(Mouse(200, true, true, shared: host), "freeing one slot permits a new grab");
+        Tick();
+        check(!a.CanGrab(102, "model.b", 0), "other player's active drag cannot be stolen");
+        Mouse(200, false, false, shared: host);
+        Tick();
+        a.Submit(g with { Action = GripAction.Pin }, now, (_, _, _) => { });
+        check(a.Grips.Count == 8, "pending pin occupies capacity");
+        now += 1.6f;
+        Tick();
+        check(a.Grips.Count == 7, "unconfirmed pin expires");
+        UnityEngine.Time.unscaledTime = 0;
     }
 }

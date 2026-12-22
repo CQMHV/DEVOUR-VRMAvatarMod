@@ -71,6 +71,7 @@ internal sealed class SpringPointer
                 for (int i = 0; i < player.Count; i++) Test(player, i);
         if (selected == null) return;
         var pull = selected.Grab(index);
+        if (room != null && !room.CanGrab(selected.Entity, selected.ModelId, pull.Path[0])) return;
         for (int i = holds.Count - 1; i >= 0; i--)
             if (holds[i].Owner == selected && holds[i].Pull.Path[0] == pull.Path[0]) holds.RemoveAt(i);
         drag = new Handle(selected, pull);
@@ -79,7 +80,7 @@ internal sealed class SpringPointer
         consumed = true;
     }
 
-    // Locally predict the active drag. Pins and all other handles come from the host snapshot.
+    // Keep the live pointer in control while the room reconciles completed actions.
     private void Reconcile(AvatarProtocol shared)
     {
         if (room != shared)
@@ -143,7 +144,7 @@ internal sealed class SpringPointer
         if (drag != null)
         {
             var p = drag.Pull;
-            if (!p.Hold(left, left && Input.GetMouseButtonDown(1))) holds.Remove(drag);
+            if (!p.Hold(left, Application.isFocused && Input.GetMouseButtonDown(1))) holds.Remove(drag);
             else
             {
                 var world = camera.ViewportToWorldPoint(new Vector3(
