@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [1.3.0]
 
 - Ignore boss and minion colliders when checking third-person camera clearance. Walls behind crowds still limit camera distance.
 

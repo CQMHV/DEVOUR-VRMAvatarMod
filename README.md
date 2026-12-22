@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Player guide](docs/Play.txt) · [Model format](docs/Models.md) · [Compatibility](docs/Compatibility.md) · [Changelog](CHANGELOG.md) · [Attribution](NOTICE.md)
 
-**1.2.0 · Bring your own self-contained VRM 1.0 model.** Install the loader separately.
+**1.3.0 · Bring your own self-contained VRM 1.0 model.** Install the loader separately.
 
 Wear a VRM 1.0 avatar in DEVOUR on Windows x64. Preview your player in **Appearance → VRM** and select **Equip** to save.
 
