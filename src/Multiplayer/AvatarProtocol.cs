@@ -31,7 +31,7 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
     private sealed class Member
     {
         public uint ConnectionId;
-        public ulong Sequence;
+        public ulong RosterSequence, SpringSequence;
         public float Seen;
         public string Selection;
         public byte[] Last;
@@ -99,14 +99,15 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
             byte type = input.ReadByte();
             ulong number = input.ReadUInt64();
             members.TryGetValue(sender, out var existing);
-            if (number == 0 || (existing != null && number <= existing.Sequence)) return false;
+            // Roster heartbeats and spring snapshots supersede only their own kind.
+            if (number == 0) return false;
             if (type == (host ? 3 : 4))
             {
-                if (existing == null || !ReadSprings(input, sender, now)) return false;
-                existing.Sequence = number;
+                if (existing == null || number <= existing.SpringSequence || !ReadSprings(input, sender, now)) return false;
+                existing.SpringSequence = number;
                 return true;
             }
-            if (type != (host ? 1 : 2)) return false;
+            if (type != (host ? 1 : 2) || (existing != null && number <= existing.RosterSequence)) return false;
             var accepted = existing ?? new Member();
             if (host)
             {
@@ -146,7 +147,7 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
                 foreach (var pair in snapshot) models.Add(pair.Key, pair.Value);
             }
             accepted.ConnectionId = connectionId;
-            accepted.Sequence = number;
+            accepted.RosterSequence = number;
             accepted.Seen = now;
             members[sender] = accepted;
             return true;
