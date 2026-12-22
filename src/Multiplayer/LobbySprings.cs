@@ -14,14 +14,24 @@ internal readonly record struct Grip(ulong Entity, string Model, ushort Root, us
 // A client specifies the target, never the sender. Only the host owns the list of active handles.
 internal sealed partial class AvatarProtocol
 {
-    private const int MaxGrips = 8;
+    // Eight maximum-length model IDs fit in one Bolt message. The scene
+    // limit follows the VRM reader's joint budget, not the message size.
+    private const int PerPage = 8, MaxJoints = 4096;
+    private sealed class Snapshot(ulong number, int total)
+    {
+        internal readonly ulong Number = number;
+        internal readonly Grip[] Items = new Grip[total];
+        internal readonly HashSet<(ulong, ushort)> Chains = new();
+        internal int Received;
+    }
+    private Snapshot incoming;
     private const float DragInterval = 1f / 12;
     private readonly List<Grip> grips = new();
     private readonly List<(nint Peer, float Time)> owners = new();
     private bool inLobby, dirty;
     private float nextDrag, nextSnapshot, refresh;
     private readonly List<(Grip Request, float Until)> pending = new();
-    private readonly List<Grip> predicted = new(MaxGrips);
+    private readonly List<Grip> predicted = new();
     public IReadOnlyList<Grip> Grips => pending.Count == 0 ? grips : predicted;
 
     public bool CanGrab(ulong entity, string model, int root)
@@ -29,7 +39,7 @@ internal sealed partial class AvatarProtocol
         if (!inLobby || model == null || Model(entity) != model) return false;
         foreach (var grip in Grips)
             if (grip.Entity == entity && grip.Root == root) return grip.Action == GripAction.Pin;
-        return Grips.Count < MaxGrips;
+        return true;
     }
 
     // Hold the local result across older in-flight snapshots. The host may
@@ -39,15 +49,13 @@ internal sealed partial class AvatarProtocol
         if (pending.Count == 0) return;
         predicted.Clear();
         predicted.AddRange(grips);
-        // Apply releases before later pins that reuse the same capacity.
         for (int i = 0; i < pending.Count;)
         {
             var (request, until) = pending[i];
             int index = predicted.FindIndex(request.SameChain);
             bool release = request.Action == GripAction.Release;
             bool confirmed = release ? index < 0 : index >= 0 && predicted[index] == request;
-            if (now >= until || !Valid(request) || (received && confirmed) ||
-                (!release && index < 0 && predicted.Count >= MaxGrips))
+            if (now >= until || !Valid(request) || (received && confirmed))
             {
                 pending.RemoveAt(i);
                 continue;
@@ -64,6 +72,7 @@ internal sealed partial class AvatarProtocol
 
     private void DropSprings(nint peer)
     {
+        incoming = null;
         pending.Clear();
         for (int i = grips.Count - 1; i >= 0; i--)
             if (!host || owners[i].Peer == peer) RemoveGrip(i);
@@ -77,7 +86,7 @@ internal sealed partial class AvatarProtocol
     }
 
     private bool Valid(Grip g) => g.Entity != 0 && g.Model != null && Model(g.Entity) == g.Model &&
-        g.Root <= g.Tip && g.Tip < 4096 && g.Action <= GripAction.Release && g.Target.LengthSquared() <= 16;
+        g.Root <= g.Tip && g.Tip < MaxJoints && g.Action <= GripAction.Release && g.Target.LengthSquared() <= 16;
 
     private void Accept(Grip g, nint peer, float now)
     {
@@ -90,7 +99,6 @@ internal sealed partial class AvatarProtocol
         }
         if (index < 0)
         {
-            if (grips.Count == MaxGrips) return;
             grips.Add(g);
             owners.Add((peer, now));
         }
@@ -115,29 +123,47 @@ internal sealed partial class AvatarProtocol
         w.Write((byte)g.Action);
     }
 
-    private bool ReadSprings(BinaryReader r, nint peer, float now)
+    private bool ReadSprings(BinaryReader r, nint peer, float now, Member member, ulong number)
     {
         if (!inLobby) return false;
-        int count = r.ReadByte();
-        if (host ? count != 1 : count > MaxGrips) return false;
-        var received = new Grip[count];
+        int total = host ? 1 : r.ReadUInt16();
+        int offset = host ? 0 : r.ReadUInt16();
+        if (total > MaxPlayers * MaxJoints || offset % PerPage != 0 ||
+            (total == 0 ? offset != 0 : offset >= total)) return false;
+        int count = Math.Min(PerPage, total - offset);
+        var page = new Grip[count];
         for (int i = 0; i < count; i++)
         {
             var g = new Grip(r.ReadUInt64(), ReadId(r), r.ReadUInt16(), r.ReadUInt16(),
                 new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()), (GripAction)r.ReadByte());
             if (!Valid(g) || (!host && g.Action == GripAction.Release)) return false;
-            for (int j = 0; j < i; j++) if (received[j].SameChain(g)) return false;
-            received[i] = g;
+            for (int j = 0; j < i; j++) if (page[j].SameChain(g)) return false;
+            page[i] = g;
         }
         if (r.BaseStream.Position != r.BaseStream.Length) return false;
-        if (host) Accept(received[0], peer, now);
+        if (host) Accept(page[0], peer, now);
         else
         {
+            // Keep rendering the previous complete snapshot until all pages
+            // arrive. Never combine pages from different lobby ticks.
+            if (incoming == null || number > incoming.Number) incoming = new(number, total);
+            if (incoming.Number != number || incoming.Items.Length != total ||
+                count > 0 && incoming.Items[offset].Entity != 0) return false;
+            foreach (var g in page)
+                if (incoming.Chains.Contains((g.Entity, g.Root))) return false;
+            foreach (var g in page) incoming.Chains.Add((g.Entity, g.Root));
+            page.CopyTo(incoming.Items, offset);
+            incoming.Received += count;
+            if (incoming.Received < total) return true;
+            var complete = incoming.Items;
+            incoming = null;
+            if (!Array.TrueForAll(complete, Valid)) return false;
             grips.Clear();
-            grips.AddRange(received);
+            grips.AddRange(complete);
             Predict(now, true);
             refresh = now + 5;
         }
+        member.SpringSequence = number;
         return true;
     }
 
@@ -149,7 +175,6 @@ internal sealed partial class AvatarProtocol
         if (server == 0 || !members.ContainsKey(server)) return;
         using var bytes = new MemoryStream();
         using var writer = new BinaryWriter(bytes);
-        writer.Write((byte)1);
         WriteGrip(writer, g);
         pending.RemoveAll(p => p.Request.SameChain(g));
         if (g.Action != GripAction.Drag)
@@ -165,6 +190,7 @@ internal sealed partial class AvatarProtocol
         {
             grips.Clear();
             owners.Clear();
+            incoming = null;
             pending.Clear();
             dirty = false;
             nextDrag = nextSnapshot = refresh = 0;
@@ -179,11 +205,18 @@ internal sealed partial class AvatarProtocol
         refresh = now + 1.5f;
         dirty = false;
         if (members.Count == 0) return;
-        using var bytes = new MemoryStream();
-        using var writer = new BinaryWriter(bytes);
-        writer.Write((byte)grips.Count);
-        foreach (var g in grips) WriteGrip(writer, g);
-        var frame = Frame(4, bytes.ToArray());
-        foreach (var (peer, member) in members) send(peer, member.ConnectionId, frame);
+        ulong number = ++sequence;
+        // An empty snapshot is still a message: it releases the last grip.
+        for (int offset = 0; offset < Math.Max(1, grips.Count); offset += PerPage)
+        {
+            using var bytes = new MemoryStream();
+            using var writer = new BinaryWriter(bytes);
+            writer.Write((ushort)grips.Count);
+            writer.Write((ushort)offset);
+            int end = Math.Min(offset + PerPage, grips.Count);
+            for (int i = offset; i < end; i++) WriteGrip(writer, grips[i]);
+            var frame = Frame(4, bytes.ToArray(), number);
+            foreach (var (peer, member) in members) send(peer, member.ConnectionId, frame);
+        }
     }
 }

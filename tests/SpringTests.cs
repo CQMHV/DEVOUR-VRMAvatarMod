@@ -222,27 +222,60 @@ internal static class SpringTests
         host.LobbyTick(true, now, Relay);
         for (ushort i = 1; i <= 8; i++) host.Submit(g with { Root = i, Tip = i, Action = GripAction.Pin }, now, Relay);
         Tick();
-        check(!Mouse(200, true, true, shared: host) && near.Applied == null &&
-            !a.CanGrab(102, "model.b", 0) && a.CanGrab(102, "model.b", 1), "full room blocks new grabs but keeps pins editable");
-        a.Submit(g with { Action = GripAction.Release }, now, (_, _, _) => { });
-        a.Submit(g with { Root = 0, Tip = 0, Action = GripAction.Pin }, now, (_, _, _) => { });
-        check(a.Grips.Count == 8 && a.Grips.Any(h => h.Root == 0) && a.Grips.All(h => h.Root != 1),
-            "pending release makes room for an immediate new pin");
-        now += 1.6f;
-        Tick();
-        host.Submit(g with { Action = GripAction.Release }, now, Relay);
-        Tick();
         UnityEngine.Time.unscaledTime = now;
-        check(Mouse(200, true, true, shared: host), "freeing one slot permits a new grab");
+        check(a.CanGrab(102, "model.b", 0) && Mouse(200, true, true, shared: host),
+            "eight pins do not block grabbing a ninth chain");
         Tick();
-        check(!a.CanGrab(102, "model.b", 0), "other player's active drag cannot be stolen");
-        Mouse(200, false, false, shared: host);
+        check(a.Grips.Count == 9 && !a.CanGrab(102, "model.b", 0), "active drag still protected");
+        Mouse(240, false, true, true, shared: host);
+        Mouse(240, false, false, shared: host);
         Tick();
+        check(a.Grips.Count == 9 && a.Grips.All(h => h.Action == GripAction.Pin), "ninth pin retains all eight");
+        for (ushort i = 9; i < 25; i++)
+            a.Submit(g with { Root = i, Tip = i, Action = GripAction.Pin }, now, Send);
+        check(a.Grips.Count == 25 && b.Grips.Count == 9, "guest predicts pins beyond a single page");
+        List<byte[]> Pages()
+        {
+            var pages = new List<byte[]>();
+            now += .1f;
+            host.LobbyTick(true, now, (peer, _, frame) =>
+            {
+                check(frame.Length <= AvatarProtocol.MaxBytes, "bounded snapshot");
+                if (peer == 2) pages.Add(frame);
+                else Deliver(peer, frame);
+            });
+            return pages;
+        }
+        var pages = Pages();
+        check(pages.Count == 4 && b.Receive(99, pages[3], now) && !b.Receive(99, pages[3], now) &&
+            b.Grips.Count == 9, "out-of-order and replayed pages keep old pins");
+        check(!b.Receive(99, pages[1][..^1], now) && b.Receive(99, pages[1], now) &&
+            b.Receive(99, pages[0], now) && b.Grips.Count == 9 && b.Receive(99, pages[2], now) &&
+            b.Grips.SequenceEqual(host.Grips) && a.Grips.SequenceEqual(host.Grips), "publish complete snapshot only");
+        host.Submit(g with { Action = GripAction.Release }, now, Relay);
+        pages = Pages();
+        check(b.Receive(99, pages[0], now) && b.Grips.Count == 25, "partial release waits for full state");
+        host.Submit(g with { Root = 2, Tip = 2, Action = GripAction.Release }, now, Relay);
+        var newer = Pages();
+        check(b.Receive(99, newer[1], now) && !b.Receive(99, pages[1], now) &&
+            b.Receive(99, newer[0], now) && b.Receive(99, newer[2], now) &&
+            b.Grips.Count == 23 && b.Grips.SequenceEqual(host.Grips), "never mix generations");
         a.Submit(g with { Action = GripAction.Pin }, now, (_, _, _) => { });
-        check(a.Grips.Count == 8, "pending pin occupies capacity");
+        check(a.Grips.Count == 24, "predicted pin beyond eight");
         now += 1.6f;
         Tick();
-        check(a.Grips.Count == 7, "unconfirmed pin expires");
+        check(a.Grips.Count == 23, "unconfirmed pin expires");
+        foreach (var grip in host.Grips.ToArray()) host.Submit(grip with { Action = GripAction.Release }, now, Relay);
+        Tick();
+        check(a.Grips.Count == 0 && b.Grips.Count == 0, "empty snapshot clears all pages");
+        for (ushort i = 0; i < 257; i++)
+            host.Submit(g with { Root = i, Tip = i, Action = GripAction.Pin }, now, Relay);
+        pages = Pages();
+        check(pages.Count == 33 && pages.AsEnumerable().Reverse().All(page => b.Receive(99, page, now)) &&
+            b.Grips.Count == 257 && b.Grips.SequenceEqual(host.Grips), "snapshot count exceeds a byte");
+        host.LobbyTick(false, now, Relay);
+        b.LobbyTick(false, now, Relay);
+        check(host.Grips.Count == 0 && b.Grips.Count == 0, "match clears every fixed chain");
         UnityEngine.Time.unscaledTime = 0;
     }
 }

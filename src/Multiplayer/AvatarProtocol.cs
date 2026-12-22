@@ -8,13 +8,13 @@ namespace Devour.VRMAvatarMod.Multiplayer;
 // it is not a credential. A client packet has no field for claiming a character.
 internal sealed partial class AvatarProtocol(bool host, Guid session)
 {
-    public const string Channel = "Devour.VRM.5";
+    public const string Channel = "Devour.VRM.6";
     // Three category defaults followed by sparse slot/ID pairs. Empty override means stock.
     public static readonly int MaxBytes = 29 + 1 + 4 * (8 + 1 + 96) + 3 * (1 + 96) + 1 +
         MonsterOutfits.Individuals.Length * (2 + 96);
     private const int MaxPlayers = 4;
     private const float Interval = 4, Timeout = 13;
-    private const uint Magic = 0x054D5256;
+    private const uint Magic = 0x064D5256;
     private readonly Dictionary<nint, Member> members = new();
     private readonly Dictionary<ulong, string> models = new();
     private ulong sequence;
@@ -39,7 +39,7 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
     }
 
     public static string Beacon(int channel, string scope, Guid nonce) =>
-        FormattableString.Invariant($"5:{channel}:{scope}:{nonce:N}");
+        FormattableString.Invariant($"6:{channel}:{scope}:{nonce:N}");
 
     public static bool TryBeacon(string text, int channel, string scope, out Guid nonce)
     {
@@ -103,9 +103,8 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
             if (number == 0) return false;
             if (type == (host ? 3 : 4))
             {
-                if (existing == null || number <= existing.SpringSequence || !ReadSprings(input, sender, now)) return false;
-                existing.SpringSequence = number;
-                return true;
+                if (existing == null || number <= existing.SpringSequence) return false;
+                return ReadSprings(input, sender, now, existing, number);
             }
             if (type != (host ? 1 : 2) || (existing != null && number <= existing.RosterSequence)) return false;
             var accepted = existing ?? new Member();
@@ -155,14 +154,16 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
         catch (EndOfStreamException) { return false; }
     }
 
-    private byte[] Frame(byte type, byte[] payload)
+    private byte[] Frame(byte type, byte[] payload) => Frame(type, payload, ++sequence);
+
+    private byte[] Frame(byte type, byte[] payload, ulong number)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
         writer.Write(Magic);
         writer.Write(session.ToByteArray());
         writer.Write(type);
-        writer.Write(++sequence);
+        writer.Write(number);
         writer.Write(payload);
         return stream.ToArray();
     }

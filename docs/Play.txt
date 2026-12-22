@@ -32,7 +32,7 @@ Tested loader: BepInEx-Unity.IL2CPP-win-x64 6.0.0-be.794
    Standing is the default. Select In-game idle to preview the role.
    The arrows on a category default let you try its different roles.
    Individual targets can use the default, the original or a VRM.
-   Both peers need protocol 5. Guests can change the host preference
+   Both peers need protocol 6. Guests can change the host preference
    under Camera and rendering for the current round.
    Returning to the lobby or disconnecting restores Follow host.
    In Camera and rendering, turn on Third person to see your VRM during
@@ -72,7 +72,7 @@ Keep your models. For troubleshooting see docs/Compatibility.md on GitHub.
    左键拖动动骨，拖动中点右键固定，左键单击解除。两处预览仅自己可见，
    大厅里也可以拖动队友的动骨，参与同步的玩家都能看到。
    默认立正。点「局内待机」预览角色动作。主怪和小怪默认模型可用箭头切换角色。
-   联机双方都需要更新到协议第 5 版。客机可在「视角与渲染」中将
+   联机双方都需要更新到协议第 6 版。客机可在「视角与渲染」中将
    「本局怪物与祭品外观」从「跟随房主」切为「本局用我的」。
    回到大厅或断开后恢复跟随，不影响玩家外观。
    在「视角与渲染」中开启「第三人称」，即可在对局中看到自己穿戴的 VRM。

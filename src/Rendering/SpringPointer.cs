@@ -13,6 +13,7 @@ internal sealed class SpringPointer
     private readonly List<Handle> holds = new();
     private readonly List<SpringPlayer> players = new();
     private readonly List<Handle> replicas = new();
+    private readonly Dictionary<(SpringPlayer, int), Handle> previous = new();
     private AvatarProtocol room;
     private Handle drag;
     private Vector3 offset;
@@ -24,6 +25,7 @@ internal sealed class SpringPointer
     {
         holds.Clear();
         players.Clear();
+        previous.Clear();
         replicas.Clear();
         room = null;
         camera = null;
@@ -91,25 +93,25 @@ internal sealed class SpringPointer
         }
         if (room == null) return;
         replicas.Clear();
+        foreach (var old in holds) previous[(old.Owner, old.Pull.Path[^1])] = old;
         foreach (var g in room.Grips)
         {
             foreach (var player in players)
             {
                 if (player.Entity != g.Entity || player.ModelId != g.Model || g.Tip >= player.Count) continue;
                 if (drag?.Owner == player && drag.Pull.Path[0] == g.Root) break;
-                Handle h = null;
-                foreach (var old in holds)
-                    if (old.Owner == player && old.Pull.Path[^1] == g.Tip) { h = old; break; }
+                bool reused = previous.TryGetValue((player, g.Tip), out var h);
                 h ??= new Handle(player, player.Grab(g.Tip));
                 if (h.Pull.Path[0] != g.Root) break;
                 var target = player.World(g.Target);
-                h.Pull.Target = g.Action == GripAction.Drag && holds.Contains(h)
+                h.Pull.Target = g.Action == GripAction.Drag && reused
                     ? System.Numerics.Vector3.Lerp(h.Pull.Target, target, Math.Clamp(Time.unscaledDeltaTime * 28, 0, 1))
                     : target;
                 replicas.Add(h);
                 break;
             }
         }
+        previous.Clear();
         holds.Clear();
         holds.AddRange(replicas);
         if (drag != null) holds.Add(drag);
