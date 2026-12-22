@@ -130,11 +130,20 @@ internal static class EmoteFillTests
                 Camera.onPostRender.Invoke(main);
                 check(main.transform.position == default, "zoom does not move gameplay aim");
             }
+            Behaviour[] enemies = [new AzazelZaraBehaviour(), new SurvivalAzazelBehaviour(), new SurvivalDemonBehaviour(),
+                new GhostBehaviour(), new PurgatoryGhostBehaviour(), new PurgatoryCorpseBehaviour(), new SpiderBehaviour(),
+                new BoarBehaviour(), new CorpseBehaviour(), new CrowBehaviour(), new MonkeyBehaviour()];
+            Physics.Actors = enemies.Select(actor => new RaycastHit(new Collider { ParentActor = actor }, .25f)).ToArray();
+            Camera.onPreCull.Invoke(main);
+            check(Math.Abs(main.transform.position.z + 6) < .001f, "monster colliders cannot push the camera in");
+            Camera.onPostRender.Invoke(main);
+            Physics.Actors = Enumerable.Repeat(Physics.Actors, 5).SelectMany(group => group).ToArray();
             Physics.Wall = 1.5f;
             Camera.onPreCull.Invoke(main);
             check(Math.Abs(main.transform.position.magnitude - 1.44f) < .001f && Plugin.CameraDistance.Value == 6,
-                "wall limits camera without changing preference");
+                "find a wall beyond two full buffers of monster colliders without changing preference");
             Camera.onPostRender.Invoke(main);
+            Physics.Actors = [];
             Physics.Wall = 0;
             Camera.onPreCull.Invoke(main);
             check(Math.Abs(main.transform.position.z + 6) < .001f, "camera recovers distance after obstacle");

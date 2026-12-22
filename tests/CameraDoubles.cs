@@ -48,20 +48,35 @@ namespace UnityEngine
     {
         public static float Min(float x, float y) => Math.Min(x, y);
     }
-    internal sealed class Collider : Object { public Transform transform = new(); }
+    internal sealed class Collider : Object
+    {
+        public Transform transform = new();
+        public Behaviour ParentActor;
+        public T GetComponentInParent<T>() where T : class => ParentActor as T;
+    }
     internal record struct RaycastHit(Collider collider, float distance);
     internal enum QueryTriggerInteraction { Ignore }
     internal static class Physics
     {
         public static float Wall;
+        public static RaycastHit[] Actors = [];
         public const int DefaultRaycastLayers = -5;
         public static int SphereCastNonAlloc(Vector3 start, float radius, Vector3 direction,
             Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<RaycastHit> hits,
             float length, int layers, QueryTriggerInteraction triggers)
         {
-            if (Wall <= 0 || Wall > length) return 0;
-            hits[0] = new RaycastHit(new Collider(), Wall);
-            return 1;
+            int count = 0;
+            foreach (var actor in Actors)
+                if (actor.distance <= length && count < hits.Length) hits[count++] = actor;
+            if (Wall > 0 && Wall <= length && count < hits.Length)
+                hits[count++] = new RaycastHit(new Collider(), Wall);
+            return count;
         }
     }
 }
+
+internal sealed class GhostBehaviour : UnityEngine.Behaviour { }
+internal sealed class SpiderBehaviour : UnityEngine.Behaviour { }
+internal sealed class BoarBehaviour : UnityEngine.Behaviour { }
+internal sealed class CrowBehaviour : UnityEngine.Behaviour { }
+internal sealed class MonkeyBehaviour : UnityEngine.Behaviour { }

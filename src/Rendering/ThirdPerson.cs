@@ -18,7 +18,7 @@ internal sealed class ThirdPerson : IDisposable
     }
 
     private readonly Callback begin, end;
-    private readonly Il2CppStructArray<RaycastHit> hits = new(24);
+    private Il2CppStructArray<RaycastHit> hits = new(24);
     private readonly EmoteFill fill = new();
     private Survival match;
     private Camera target, rendering;
@@ -62,15 +62,17 @@ internal sealed class ThirdPerson : IDisposable
             var direction = t.rotation * new Vector3(.64f, -.23f, -DefaultDistance) * (distance / DefaultDistance);
             float length = direction.magnitude;
             direction /= length;
-            // Include scenery, ignore trigger volumes and the player itself.
-            int count = Physics.SphereCastNonAlloc(t.position, .22f, direction, hits, length,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            if (count == hits.Length) length = 0;
+            // A full buffer may omit the wall behind a crowd. Repeat with more
+            // space before filtering and keep the larger buffer for later frames.
+            int count;
+            while ((count = Physics.SphereCastNonAlloc(t.position, .22f, direction, hits, length,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) == hits.Length)
+                hits = new(checked(hits.Length * 2));
             for (int i = 0; i < count; ++i)
             {
                 var hit = hits[i];
                 var collider = hit.collider;
-                if (!collider || collider.transform.IsChildOf(owner)) continue;
+                if (!collider || collider.transform.IsChildOf(owner) || Monster(collider)) continue;
                 length = Mathf.Min(length, hit.distance - .06f);
             }
             if (length < EmoteFill.MinCameraDistance)
@@ -91,6 +93,19 @@ internal sealed class ThirdPerson : IDisposable
             Plugin.Logger.LogError(error);
         }
     }
+
+    // Some enemy capsules share the Default layer with scenery.
+    private static bool Monster(Collider collider) =>
+        collider.GetComponentInParent<SurvivalAzazelBehaviour>() ||
+        collider.GetComponentInParent<SurvivalDemonBehaviour>() ||
+        collider.GetComponentInParent<GhostBehaviour>() ||
+        collider.GetComponentInParent<PurgatoryGhostBehaviour>() ||
+        collider.GetComponentInParent<PurgatoryCorpseBehaviour>() ||
+        collider.GetComponentInParent<SpiderBehaviour>() ||
+        collider.GetComponentInParent<BoarBehaviour>() ||
+        collider.GetComponentInParent<CorpseBehaviour>() ||
+        collider.GetComponentInParent<CrowBehaviour>() ||
+        collider.GetComponentInParent<MonkeyBehaviour>();
 
     private void After(Camera camera)
     {
