@@ -102,6 +102,7 @@ internal sealed class Session : IDisposable
 
     private void Release()
     {
+        FacingLock.Clear();
         thirdPerson?.Dispose();
         thirdPerson = null;
         view?.Dispose();
@@ -193,12 +194,30 @@ internal sealed class Session : IDisposable
     private void UpdateCameraKeys()
     {
         bool switchView = Input.GetKeyDown(KeyCode.F5);
-        if (!switchView) return;
+        bool tab = Input.GetKeyDown(KeyCode.Tab);
+        if (!switchView && !tab && !FacingLock.Active) return;
         var local = player ? player.behaviour : null;
         var ui = local ? local.gameUI : null;
         if (!Application.isFocused || !ui || !LocalView.CanSwitch(lobby, view != null, camera && camera.isActiveAndEnabled,
-            WardrobeOpen || ui.UIOpen() || ui.EmotesIsOpen() || ui.isVoteActive)) return;
-        Plugin.UseThirdPerson.Value = !Plugin.UseThirdPerson.Value;
+            WardrobeOpen || ui.UIOpen() || ui.EmotesIsOpen() || ui.isVoteActive))
+        {
+            FacingLock.Clear();
+            return;
+        }
+        if (switchView) Plugin.UseThirdPerson.Value = !Plugin.UseThirdPerson.Value;
+        if (!tab && !FacingLock.Active) return;
+        if (!Plugin.UseThirdPerson.Value || IsEmoting || !local.isActiveAndEnabled || local.jumpScareActive ||
+            local.IsBeingCarried() || local.IsBeingKnockedOut() || local.IsCrawling())
+        {
+            FacingLock.Clear();
+            return;
+        }
+
+        var input = local.devourInput;
+        var handler = local.locomotionHandler;
+        bool moving = input && handler && (input.GetAxisRaw(handler.HorizontalInputName) != 0 ||
+            input.GetAxisRaw(handler.ForwardInputName) != 0);
+        FacingLock.Update(local.locomotion, tab, moving);
     }
 
     private bool Ready() => player && player.hasLoadedOutfit && player.behaviour && player.behaviour.animator &&
@@ -226,6 +245,7 @@ internal sealed class Session : IDisposable
         }
         if (player != current)
         {
+            FacingLock.Clear();
             player = current;
             lastError = null;
         }
@@ -287,6 +307,7 @@ internal sealed class Session : IDisposable
             bool emote = IsEmoting;
             bool requested = Plugin.UseThirdPerson.Value && view != null;
             var mode = LocalView.Select(lobby, player, emote, requested, camera && camera.isActiveAndEnabled);
+            if (!mode.OffsetCamera) FacingLock.Clear();
             if (mode.OffsetCamera) thirdPerson ??= new ThirdPerson();
             else if (thirdPerson != null && (!requested || lobby || !player || !camera))
             {

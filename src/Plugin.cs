@@ -5,6 +5,9 @@ using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
 using Devour.LocalizationAPI;
 using Devour.ModSettingsMenu;
+using HarmonyLib;
+using Opsive.UltimateCharacterController.Character;
+using Devour.VRMAvatarMod.Rendering;
 using UnityEngine;
 
 namespace Devour.VRMAvatarMod;
@@ -27,6 +30,7 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<bool> UseThirdPerson { get; private set; }
     internal static ConfigEntry<float> NightFill { get; private set; }
     internal static string Folder => ModInfo.ModelDirectory(Paths.GameRootPath);
+    private readonly Harmony facing = new(ModInfo.Id + ".facing");
     private Driver driver;
     private IDisposable descriptions;
 
@@ -62,12 +66,17 @@ public sealed class Plugin : BasePlugin
         descriptions = BindSettings(Config);
         try
         {
+            facing.Patch(AccessTools.DeclaredMethod(typeof(CharacterLocomotion), "Move",
+                [typeof(float), typeof(float), typeof(float)]),
+                prefix: new HarmonyMethod(typeof(FacingLock), nameof(FacingLock.BeforeMove)),
+                finalizer: new HarmonyMethod(typeof(FacingLock), nameof(FacingLock.AfterMove)));
             Multiplayer.BoltChannel.Install();
             Rendering.SceneBodies.Install();
             driver = AddComponent<Driver>();
         }
         catch
         {
+            facing.UnpatchSelf();
             descriptions.Dispose();
             throw;
         }
@@ -75,6 +84,8 @@ public sealed class Plugin : BasePlugin
 
     public override bool Unload()
     {
+        FacingLock.Clear();
+        facing.UnpatchSelf();
         descriptions?.Dispose();
         Rendering.SceneBodies.Uninstall();
         Multiplayer.BoltChannel.Uninstall();
