@@ -34,7 +34,7 @@ try {
     try { $strings = ConvertFrom-Json -AsHashtable -InputObject $reader.ReadToEnd() }
     finally { $reader.Dispose() }
     if ($strings.Count -ne 24) { throw 'Incomplete translations.' }
-    foreach ($key in @('page.models', 'tab.boss', 'tab.minion', 'tab.offering', 'action.follow', 'pose.standing', 'pose.idle', 'pose.error', 'model.follow', 'page.display', 'option.third', 'option.monsters', 'option.light',
+    foreach ($key in @('page.models', 'tab.boss', 'tab.minion', 'tab.offering', 'action.follow', 'pose.standing', 'pose.idle', 'pose.error', 'model.follow', 'page.display', 'option.third', 'option.distance', 'option.monsters', 'option.light',
         'option.depth', 'action.apply', 'action.equip', 'action.refresh', 'config.third')) {
         if (!$strings.english[$key]) { throw "Missing VRM control $key" }
     }

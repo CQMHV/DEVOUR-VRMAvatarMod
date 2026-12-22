@@ -9,6 +9,14 @@ namespace Devour.VRMAvatarMod.Rendering;
 // Built-in pipeline. Keep the game's aim and locomotion camera untouched outside rendering.
 internal sealed class ThirdPerson : IDisposable
 {
+    internal const float MinDistance = .8f, MaxDistance = 6, DefaultDistance = 3.05f, Step = .05f;
+
+    internal static float Zoom(float distance, bool closer, bool farther)
+    {
+        if (closer == farther) return distance;
+        return Math.Clamp(MathF.Round(distance + (closer ? -.25f : .25f), 2), MinDistance, MaxDistance);
+    }
+
     private readonly Callback begin, end;
     private readonly Il2CppStructArray<RaycastHit> hits = new(24);
     private readonly EmoteFill fill = new();
@@ -49,7 +57,9 @@ internal sealed class ThirdPerson : IDisposable
             // The game may start its emote between LateUpdate and pre-cull.
             if (light && light.isActiveAndEnabled) return;
             var t = camera.transform;
-            var direction = t.rotation * new Vector3(.64f, -.23f, -3.05f);
+            // Scale the whole shoulder offset to keep framing stable as the camera moves.
+            float distance = Plugin.CameraDistance.Value;
+            var direction = t.rotation * new Vector3(.64f, -.23f, -DefaultDistance) * (distance / DefaultDistance);
             float length = direction.magnitude;
             direction /= length;
             // Include scenery, ignore trigger volumes and the player itself.

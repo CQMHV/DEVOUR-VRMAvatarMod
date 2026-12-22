@@ -28,6 +28,7 @@ public sealed class Plugin : BasePlugin
         Overrides.Where(p => p.Value.Value.Length != 0).ToDictionary(p => p.Key, p => p.Value.Value), Offering.Value);
     internal static ConfigEntry<bool> DepthFix { get; private set; }
     internal static ConfigEntry<bool> UseThirdPerson { get; private set; }
+    internal static ConfigEntry<float> CameraDistance { get; private set; }
     internal static ConfigEntry<float> NightFill { get; private set; }
     internal static string Folder => ModInfo.ModelDirectory(Paths.GameRootPath);
     private readonly Harmony facing = new(ModInfo.Id + ".facing");
@@ -43,13 +44,16 @@ public sealed class Plugin : BasePlugin
         Offering = config.Bind("Monsters", "Offering", "", string.Empty);
         DepthFix = config.Bind("Rendering", "DepthFix", true, string.Empty);
         UseThirdPerson = config.Bind("Camera", "ThirdPerson", false, string.Empty);
+        CameraDistance = config.Bind("Camera", "Distance", ThirdPerson.DefaultDistance, new ConfigDescription(
+            string.Empty, new AcceptableValueRange<float>(ThirdPerson.MinDistance, ThirdPerson.MaxDistance)));
         NightFill = config.Bind("Rendering", "NightFill", .08f, new ConfigDescription(
             string.Empty, new AcceptableValueRange<float>(0, .4f)));
         Overrides.Clear();
         var entries = new List<(ConfigEntryBase, LocalizedText)>
         {
             (Offering, text["role.offering"]), (Selection, text["config.model"]), (Boss, text["config.boss"]), (Demon, text["config.minion"]),
-            (UseThirdPerson, text["config.third"]), (DepthFix, text["config.depth"]), (NightFill, text["config.light"])
+            (UseThirdPerson, text["config.third"]), (CameraDistance, text["option.distance"]),
+            (DepthFix, text["config.depth"]), (NightFill, text["config.light"])
         };
         foreach (var slot in MonsterOutfits.Individuals)
         {

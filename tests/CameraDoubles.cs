@@ -5,7 +5,8 @@ namespace Il2CppInterop.Runtime.InteropTypes.Arrays
     internal sealed class Il2CppStructArray<T>(int length)
     {
         public int Length => length;
-        public T this[int i] => default;
+        private readonly T[] values = new T[length];
+        public T this[int i] { get => values[i]; set => values[i] = value; }
     }
 }
 
@@ -52,9 +53,15 @@ namespace UnityEngine
     internal enum QueryTriggerInteraction { Ignore }
     internal static class Physics
     {
+        public static float Wall;
         public const int DefaultRaycastLayers = -5;
         public static int SphereCastNonAlloc(Vector3 start, float radius, Vector3 direction,
             Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<RaycastHit> hits,
-            float length, int layers, QueryTriggerInteraction triggers) => 0;
+            float length, int layers, QueryTriggerInteraction triggers)
+        {
+            if (Wall <= 0 || Wall > length) return 0;
+            hits[0] = new RaycastHit(new Collider(), Wall);
+            return 1;
+        }
     }
 }

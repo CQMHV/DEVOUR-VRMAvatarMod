@@ -117,6 +117,29 @@ internal static class EmoteFillTests
             check(lamp.isActiveAndEnabled, "unrelated camera does not end the third person pass");
             Camera.onPostRender.Invoke(main);
             check(!lamp.isActiveAndEnabled && main.transform.position == default, "third person post render resets both transforms");
+            check(ThirdPerson.Zoom(3.05f, true, false) == 2.8f && ThirdPerson.Zoom(3.05f, false, true) == 3.3f &&
+                ThirdPerson.Zoom(3.05f, true, true) == 3.05f, "zoom direction, step and simultaneous input");
+            check(ThirdPerson.Zoom(.85f, true, false) == .8f && ThirdPerson.Zoom(5.95f, false, true) == 6,
+                "zoom respects slider bounds");
+            foreach (float distance in new[] { .8f, 3.05f, 6f })
+            {
+                Plugin.CameraDistance.Value = distance;
+                Camera.onPreCull.Invoke(main);
+                var expected = new Vector3(.64f, -.23f, -3.05f) * (distance / 3.05f);
+                check((main.transform.position - expected).magnitude < .0001f, "preserve shoulder framing");
+                Camera.onPostRender.Invoke(main);
+                check(main.transform.position == default, "zoom does not move gameplay aim");
+            }
+            Physics.Wall = 1.5f;
+            Camera.onPreCull.Invoke(main);
+            check(Math.Abs(main.transform.position.magnitude - 1.44f) < .001f && Plugin.CameraDistance.Value == 6,
+                "wall limits camera without changing preference");
+            Camera.onPostRender.Invoke(main);
+            Physics.Wall = 0;
+            Camera.onPreCull.Invoke(main);
+            check(Math.Abs(main.transform.position.z + 6) < .001f, "camera recovers distance after obstacle");
+            Camera.onPostRender.Invoke(main);
+            Plugin.CameraDistance.Value = ThirdPerson.DefaultDistance;
             Plugin.NightFill.Value = 0;
             Camera.onPreCull.Invoke(main);
             check(!lamp.isActiveAndEnabled && main.transform.position != default, "scene-only lighting still offsets third person");

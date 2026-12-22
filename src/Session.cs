@@ -195,7 +195,9 @@ internal sealed class Session : IDisposable
     {
         bool switchView = Input.GetKeyDown(KeyCode.F5);
         bool tab = Input.GetKeyDown(KeyCode.Tab);
-        if (!switchView && !tab && !FacingLock.Active) return;
+        bool closer = Input.GetKeyDown(KeyCode.Equals) || Input.GetKeyDown(KeyCode.KeypadPlus);
+        bool farther = Input.GetKeyDown(KeyCode.Minus) || Input.GetKeyDown(KeyCode.KeypadMinus);
+        if (!switchView && !tab && !closer && !farther && !FacingLock.Active) return;
         var local = player ? player.behaviour : null;
         var ui = local ? local.gameUI : null;
         if (!Application.isFocused || !ui || !LocalView.CanSwitch(lobby, view != null, camera && camera.isActiveAndEnabled,
@@ -205,7 +207,7 @@ internal sealed class Session : IDisposable
             return;
         }
         if (switchView) Plugin.UseThirdPerson.Value = !Plugin.UseThirdPerson.Value;
-        if (!tab && !FacingLock.Active) return;
+        if (!tab && !closer && !farther && !FacingLock.Active) return;
         if (!Plugin.UseThirdPerson.Value || IsEmoting || !local.isActiveAndEnabled || local.jumpScareActive ||
             local.IsBeingCarried() || local.IsBeingKnockedOut() || local.IsCrawling())
         {
@@ -213,6 +215,9 @@ internal sealed class Session : IDisposable
             return;
         }
 
+        if (closer != farther)
+            Plugin.CameraDistance.Value = ThirdPerson.Zoom(Plugin.CameraDistance.Value, closer, farther);
+        if (!tab && !FacingLock.Active) return;
         var input = local.devourInput;
         var handler = local.locomotionHandler;
         bool moving = input && handler && (input.GetAxisRaw(handler.HorizontalInputName) != 0 ||

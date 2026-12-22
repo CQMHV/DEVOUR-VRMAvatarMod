@@ -4,6 +4,7 @@
 
 - Press F5 while wearing a VRM in a match to toggle the saved third-person setting.
 - Tap Tab while stationary in third person to look around without turning the character. Moving or tapping Tab again releases the lock.
+- Adjust third-person distance in the camera settings or with the equals and minus keys. The mouse wheel stays available for inventory switching.
 
 ## [1.2.0]
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Devour.ModSettingsMenu;
+using Devour.VRMAvatarMod.Rendering;
 
 namespace Devour.VRMAvatarMod.UI;
 
@@ -39,6 +40,9 @@ internal sealed class VrmSettings : IDisposable
                 }, text["policy.personal"], text["policy.host"]);
             display.AddToggle(text["option.third"], false, () => Plugin.UseThirdPerson.Value,
                 value => Plugin.UseThirdPerson.Value = value);
+            display.AddSlider(text["option.distance"], ThirdPerson.MinDistance, ThirdPerson.MaxDistance,
+                ThirdPerson.Step, ThirdPerson.DefaultDistance, () => Plugin.CameraDistance.Value,
+                value => Plugin.CameraDistance.Value = value);
             display.AddToggle(text["option.depth"], true, () => Plugin.DepthFix.Value,
                 value => Plugin.DepthFix.Value = value);
             display.AddSlider(text["option.light"], 0, .4f, .01f, .08f,

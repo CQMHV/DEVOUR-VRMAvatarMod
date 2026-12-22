@@ -215,6 +215,7 @@ namespace Devour.VRMAvatarMod
     {
         public static MonsterOutfits Monsters { get; set; } = new("studio.test", "studio.test");
         public static TestLogger Logger { get; } = new();
+        public static class CameraDistance { public static float Value = Rendering.ThirdPerson.DefaultDistance; }
         public static class NightFill { public static float Value = .08f; }
         internal class TestLogger
         {
