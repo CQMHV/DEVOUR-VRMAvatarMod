@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.1]
+
+- Keep teammate avatars visible when lobby spring updates arrive ahead of the avatar roster. Reordered roster messages can no longer discard a pending pin.
+- Keep pins and releases visible while the host confirms them. Right-clicking now pins the strand even if the left button comes up in the same frame.
+- At the eight-handle limit, existing pins remain editable. Players can no longer start a ninth grab or take over another player's active drag.
+
+Update the host and guests together. Automated tests covered delayed and reordered messages, pinning and the lobby limit. Live co-op verification is still pending.
+
 ## [1.3.0]
 
 - Ignore boss and minion colliders when checking third-person camera clearance. Walls behind crowds still limit camera distance.
