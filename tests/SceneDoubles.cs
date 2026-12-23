@@ -45,6 +45,7 @@ namespace UnityEngine
     internal class Transform : Behaviour
     {
         public Quaternion rotation { get; set; }
+        public Quaternion localRotation { get; set; }
         public Vector3 localPosition { get; set; }
         public Vector3 position
         {

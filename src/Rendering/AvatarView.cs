@@ -11,7 +11,9 @@ internal sealed class AvatarView : IDisposable
     private readonly GameObject anchor;
     private readonly CharacterLoader loader;
     private readonly Animator animator;
-    private readonly Avatar sourceAvatar, targetAvatar, corpseAvatar;
+    private readonly Avatar sourceAvatar, targetAvatar;
+    private readonly CorpseRig corpseRig;
+    private readonly Transform corpseArm, corpseLeg;
     private readonly DollBehaviour doll;
     private readonly Transform dollHead;
     private readonly Vector3 headScale;
@@ -89,14 +91,20 @@ internal sealed class AvatarView : IDisposable
                 dollHead = target[BoneSlot.Head];
                 headScale = dollHead.localScale;
             }
-            if (corpse) (corpseAvatar, humanScale) = CorpseRig.Build(animator);
+            if (corpse)
+            {
+                corpseRig = CorpseRig.Build(animator, poseRoot);
+                humanScale = corpseRig.Scale;
+                corpseArm = target[BoneSlot.LeftArm];
+                corpseLeg = target[BoneSlot.LeftUpLeg];
+            }
             else humanScale = animator.humanScale;
             float scale = humanScale * (preview && !sceneBody ? 1.72f : 1.84f) / height;
             if (!float.IsFinite(scale) || scale <= 0) throw new InvalidDataException("Invalid avatar scale.");
             // Inherit the pose root's authored scale once, including Zara's human armature.
             root.SetParent(poseRoot, false);
             root.localScale = Vector3.one * scale;
-            reader = new PoseHandle(corpse ? corpseAvatar : sourceAvatar, poseRoot);
+            reader = new PoseHandle(corpseRig?.Avatar ?? sourceAvatar, corpseRig?.Root ?? poseRoot);
             writer = new PoseHandle(targetAvatar, root);
             if (monsterParts != null)
             {
@@ -120,14 +128,16 @@ internal sealed class AvatarView : IDisposable
         }
         var body = Vector3.zero;
         var rotation = Quaternion.identity;
+        corpseRig?.Pose.Capture();
         reader.Get(ref body, ref rotation, muscles);
         // The sampled pose includes the pose root transform, but not its parents.
         // Remove it once. The VRM already inherits the entire hierarchy.
-        var root = poseRoot;
+        var root = corpseRig?.Root ?? poseRoot;
         var inverse = Quaternion.Inverse(root.localRotation);
         body = inverse * (body - root.localPosition / humanScale);
         rotation = inverse * rotation;
         writer.Set(ref body, ref rotation, muscles);
+        corpseRig?.Observe(animator, corpseArm, corpseLeg);
         if (doll && dollHead && doll.HeadRenderers is { Length: > 0 } heads)
             dollHead.localScale = heads.Any(h => h && h.enabled && h.gameObject.activeInHierarchy)
                 ? headScale : headScale * .0001f;
@@ -170,7 +180,7 @@ internal sealed class AvatarView : IDisposable
         dissolve?.Dispose();
         writer?.Dispose();
         reader?.Dispose();
-        if (corpseAvatar) Object.Destroy(corpseAvatar);
+        corpseRig?.Dispose();
         if (targetAvatar) Object.Destroy(targetAvatar);
         if (anchor) Object.Destroy(anchor);
     }

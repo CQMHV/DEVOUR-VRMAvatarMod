@@ -245,6 +245,30 @@ internal static class SceneTests
         World.World.Remove(liveNathan);
         Scan();
         CheckZara(Scan, Tick, Expect);
+        var sourceRoot = new Transform { localPosition = new(12, 3, 15) };
+        var sourceHip = new Transform { name = "mixamorig:Hips", parent = sourceRoot, localPosition = new(0, .2f, 0) };
+        var sourceArm = new Transform { name = "mixamorig:LeftArm", parent = sourceHip };
+        var hipCopy = new Transform { name = sourceHip.name };
+        var armCopy = new Transform { name = sourceArm.name, parent = hipCopy };
+        var firstPose = new CorpsePose();
+        firstPose.Bind(sourceHip, hipCopy);
+        firstPose.Bind(sourceArm, armCopy);
+        var otherPose = new CorpsePose();
+        var otherArm = new Transform { name = sourceArm.name, localRotation = Quaternion.Euler(9, 7, 4) };
+        var otherCopy = new Transform { name = sourceArm.name };
+        otherPose.Bind(otherArm, otherCopy);
+        for (int frame = 0; frame < 4; frame++)
+        {
+            sourceRoot.localPosition = new(frame, 3, 9);
+            sourceRoot.localRotation = Quaternion.Euler(0, frame * 30, 0);
+            sourceArm.localRotation = Quaternion.Euler(15 * frame, 1, 2);
+            sourceHip.localPosition = new(0, .2f + .01f * frame, 0);
+            firstPose.Capture();
+            otherPose.Capture();
+            Expect(hipCopy.position == sourceHip.localPosition && armCopy.localRotation == sourceArm.localRotation &&
+                otherCopy.localRotation == otherArm.localRotation && firstPose.Joint(sourceArm.name) == sourceArm,
+                "generic limbs refresh without inheriting scene placement or sharing another corpse's pose");
+        }
         var looseHead = new GameObject();
         var altarHead = new GameObject { activeInHierarchy = false };
         DollHeadView.Loose.AddRange([looseHead, altarHead]);

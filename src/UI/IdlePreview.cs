@@ -17,7 +17,7 @@ internal sealed class IdlePreview : IDisposable
 {
     private GameObject source;
     private Transform poseRoot;
-    private Avatar generated;
+    private CorpseRig corpseRig;
     private PoseHandle reader;
     private readonly Il2CppStructArray<float> muscles = new(HumanTrait.MuscleCount);
     private float humanScale, length;
@@ -89,10 +89,14 @@ internal sealed class IdlePreview : IDisposable
         if (stock == null)
         {
             if (profile.Slot == Target.Corpse)
-                (generated, humanScale) = CorpseRig.Build(original);
+            {
+                corpseRig = CorpseRig.Build(original, poseRoot);
+                poseRoot = corpseRig.Root;
+                humanScale = corpseRig.Scale;
+            }
             else humanScale = animator.humanScale;
             if (!float.IsFinite(humanScale) || humanScale <= 0) throw new InvalidDataException("Invalid idle scale.");
-            reader = new PoseHandle(generated ? generated : animator.avatar, poseRoot);
+            reader = new PoseHandle(corpseRig?.Avatar ?? animator.avatar, poseRoot);
         }
         yield return "bind source";
         graph = PlayableGraph.Create("VRM idle");
@@ -136,6 +140,7 @@ internal sealed class IdlePreview : IDisposable
         if (writer == null) return;
         var position = Vector3.zero;
         var rotation = Quaternion.identity;
+        corpseRig?.Pose.Capture();
         reader.Get(ref position, ref rotation, muscles);
         var inverse = Quaternion.Inverse(poseRoot.localRotation);
         position = inverse * (position - poseRoot.localPosition / humanScale);
@@ -147,7 +152,7 @@ internal sealed class IdlePreview : IDisposable
     {
         if (graph.IsValid()) graph.Destroy();
         reader?.Dispose();
-        if (generated) Object.Destroy(generated);
+        corpseRig?.Dispose();
         if (source) Object.Destroy(source);
     }
 }
