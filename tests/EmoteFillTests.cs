@@ -117,10 +117,12 @@ internal static class EmoteFillTests
             check(lamp.isActiveAndEnabled, "unrelated camera does not end the third person pass");
             Camera.onPostRender.Invoke(main);
             check(!lamp.isActiveAndEnabled && main.transform.position == default, "third person post render resets both transforms");
-            check(ThirdPerson.Zoom(3.05f, true, false) == 2.8f && ThirdPerson.Zoom(3.05f, false, true) == 3.3f &&
-                ThirdPerson.Zoom(3.05f, true, true) == 3.05f, "zoom direction, step and simultaneous input");
-            check(ThirdPerson.Zoom(.85f, true, false) == .8f && ThirdPerson.Zoom(5.95f, false, true) == 6,
+            check(ThirdPerson.Zoom(3.05f, 1) == 2.8f && ThirdPerson.Zoom(3.05f, -1) == 3.3f &&
+                ThirdPerson.Zoom(3.05f, 0) == 3.05f, "wheel direction, step and no input");
+            check(ThirdPerson.Zoom(.85f, 1) == .8f && ThirdPerson.Zoom(5.95f, -1) == 6,
                 "zoom respects slider bounds");
+            check(ThirdPerson.Zoom(3.05f, 2) == 2.55f && ThirdPerson.Zoom(3.05f, -.1f) == 3.3f,
+                "multiple wheel notches and fractional input");
             foreach (float distance in new[] { .8f, 3.05f, 6f })
             {
                 Plugin.CameraDistance.Value = distance;

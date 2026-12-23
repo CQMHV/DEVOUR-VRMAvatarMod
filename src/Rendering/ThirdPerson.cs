@@ -11,10 +11,11 @@ internal sealed class ThirdPerson : IDisposable
 {
     internal const float MinDistance = .8f, MaxDistance = 6, DefaultDistance = 3.05f, Step = .05f;
 
-    internal static float Zoom(float distance, bool closer, bool farther)
+    internal static float Zoom(float distance, float wheel)
     {
-        if (closer == farther) return distance;
-        return Math.Clamp(MathF.Round(distance + (closer ? -.25f : .25f), 2), MinDistance, MaxDistance);
+        if (wheel == 0) return distance;
+        int steps = Math.Max(1, (int)MathF.Round(MathF.Abs(wheel)));
+        return Math.Clamp(MathF.Round(distance - Math.Sign(wheel) * .25f * steps, 2), MinDistance, MaxDistance);
     }
 
     private readonly Callback begin, end;
