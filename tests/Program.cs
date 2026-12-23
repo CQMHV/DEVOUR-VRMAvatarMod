@@ -78,6 +78,13 @@ try
         Require(LocalView.Select(false, true, false, thirdPerson, false) == default, "inactive gameplay camera");
         Require(LocalView.Select(true, true, false, thirdPerson, false) == new LocalView(true, false), "lobby unchanged");
     }
+    SessionHelpers.instance.vrMode = true;
+    Require(!LocalView.CanSwitch(false, true, true, false), "VR blocks camera keys");
+    Require(LocalView.Select(false, true, false, true, true) == default, "saved desktop preference ignored in VR");
+    Require(LocalView.Select(false, true, true, true, true) == new LocalView(true, false), "native VR emote");
+    Require(LocalView.Select(true, true, false, true, true) == new LocalView(true, false), "VR lobby unaffected");
+    SessionHelpers.instance.vrMode = false;
+    Require(LocalView.Select(false, true, false, true, true).OffsetCamera, "resume desktop preference");
     ViewTests.Run(Require);
     (nint State, int Connection)[] players = [(11, 0), (12, 7), (13, 8)];
     Require(BodyIdentity.Match(players, 12, 7) == 1, "scene exact state");

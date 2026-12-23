@@ -38,11 +38,14 @@ internal sealed class VrmSettings : IDisposable
                 {
                     if (session.Monsters.Guest && value != session.Monsters.Personal) session.Monsters.Toggle();
                 }, text["policy.personal"], text["policy.host"]);
-            display.AddToggle(text["option.third"], false, () => Plugin.UseThirdPerson.Value,
+            static bool CanEditCamera() => LocalView.ThirdPersonAvailable;
+            display.AddToggle(text["option.third"], false, () => CanEditCamera() && Plugin.UseThirdPerson.Value,
                 value => Plugin.UseThirdPerson.Value = value);
+            display.ConfigureLast(null, CanEditCamera, text["camera.locked"]);
             display.AddSlider(text["option.distance"], ThirdPerson.MinDistance, ThirdPerson.MaxDistance,
                 ThirdPerson.Step, ThirdPerson.DefaultDistance, () => Plugin.CameraDistance.Value,
                 value => Plugin.CameraDistance.Value = value);
+            display.ConfigureLast(null, CanEditCamera, text["camera.locked"]);
             display.AddToggle(text["option.depth"], true, () => Plugin.DepthFix.Value,
                 value => Plugin.DepthFix.Value = value);
             display.AddSlider(text["option.light"], 0, .4f, .01f, .08f,

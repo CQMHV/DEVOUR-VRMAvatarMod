@@ -261,6 +261,16 @@ internal static class EmoteFillTests
             lamp.gameObject.SetActive(false);
             Camera.onPreCull.Invoke(main);
             check(lamp.isActiveAndEnabled, "third person resumes after the close-up");
+            Camera.onPostRender.Invoke(main);
+            SessionHelpers.instance.vrMode = true;
+            Camera.onPreCull.Invoke(main);
+            check(main.transform.position == default && !lamp.isActiveAndEnabled, "VR transition after prepare blocks mono rendering");
+            other.gameObject.Component = new KnockoutRagdoll();
+            Camera.onPreCull.Invoke(other);
+            check(other.transform.position == default && other.transform.rotation == cut, "VR skips staged mono cameras");
+            SessionHelpers.instance.vrMode = false;
+            Camera.onPreCull.Invoke(main);
+            check(main.transform.position != default, "desktop rendering resumes");
         }
         check(!lamp.isActiveAndEnabled && main.transform.position == default, "third person disposal during render restores state");
         UnityEngine.Object.World.Remove(scene);

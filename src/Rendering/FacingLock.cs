@@ -32,12 +32,17 @@ internal static class FacingLock
     // The motor may still apply turn input after Move calculates its yaw.
     // Keep the camera free and release before the first movement step.
     internal static bool AllowRotation(CharacterLocomotion __instance) =>
-        owner is null || __instance != owner || releasing;
+        owner is null || __instance != owner || releasing || !LocalView.ThirdPersonAvailable;
 
     internal static void BeforeMove(CharacterLocomotion __instance, float __0, float __1, ref float __2, out bool __state)
     {
         __state = false;
         if (owner is null || __instance != owner) return;
+        if (!LocalView.ThirdPersonAvailable)
+        {
+            Clear();
+            return;
+        }
         if (!releasing && __0 == 0 && __1 == 0)
         {
             __2 = 0;

@@ -242,6 +242,11 @@ internal sealed class Session : IDisposable
 
     private void UpdateCameraKeys()
     {
+        if (!LocalView.ThirdPersonAvailable)
+        {
+            FacingLock.Clear();
+            return;
+        }
         bool switchView = Input.GetKeyDown(KeyCode.F5);
         bool tab = Input.GetKeyDown(KeyCode.Tab);
         float wheel = Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt)
@@ -368,7 +373,7 @@ internal sealed class Session : IDisposable
         try
         {
             bool emote = IsEmoting;
-            bool requested = Plugin.UseThirdPerson.Value && view != null;
+            bool requested = LocalView.ThirdPersonAvailable && Plugin.UseThirdPerson.Value && view != null;
             var shot = requested ? CurrentShot() : default;
             var mode = LocalView.Select(lobby, player, emote, requested, shot.Ready);
             if (!mode.OffsetCamera || shot.Orbit) FacingLock.Clear();

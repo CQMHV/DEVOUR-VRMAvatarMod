@@ -74,7 +74,7 @@ internal sealed class ThirdPerson : IDisposable
 
     private void Before(Camera camera)
     {
-        if (!camera || !owner || rendering || view == null) return;
+        if (!camera || !owner || rendering || view == null || !LocalView.ThirdPersonAvailable) return;
         try
         {
             // The director may enable a different camera after LateUpdate.

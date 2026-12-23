@@ -10,6 +10,12 @@ namespace Opsive.UltimateCharacterController.Character
     }
 }
 
+internal sealed class SessionHelpers
+{
+    internal static SessionHelpers instance = new();
+    internal bool vrMode;
+}
+
 internal static class FacingLockTests
 {
     internal static void Run(Action<bool, string> check)
@@ -62,5 +68,11 @@ internal static class FacingLockTests
         FacingLock.Clear();
         Step(local, 0, 0, 120, 120, false);
         check(!FacingLock.Active, "camera release cannot leave a pending turn");
+        FacingLock.Update(local, true, false);
+        SessionHelpers.instance.vrMode = true;
+        check(FacingLock.AllowRotation(local), "VR releases the final rotation immediately");
+        Step(local, 0, 0, 90, 90, false);
+        check(!FacingLock.Active, "VR clears a pending desktop lock");
+        SessionHelpers.instance.vrMode = false;
     }
 }
