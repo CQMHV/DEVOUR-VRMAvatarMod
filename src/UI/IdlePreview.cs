@@ -84,7 +84,12 @@ internal sealed class IdlePreview : IDisposable
         animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
         source.SetActive(true);
         animator.Rebind();
-        poseRoot = profile.Slot == Target.Zara ? source.transform.Find("HumanArmature") : source.transform;
+        poseRoot = profile.Slot switch
+        {
+            Target.Zara => source.transform.Find("HumanArmature"),
+            Target.Inmate => HumanoidRig.Inmate(source.transform.Find("Rig/Armature/Hips"), out _).Root,
+            _ => source.transform
+        };
         if (!poseRoot) throw new InvalidDataException("Missing human skeleton.");
         if (stock == null)
         {

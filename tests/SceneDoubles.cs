@@ -47,6 +47,7 @@ namespace UnityEngine
         public Quaternion rotation { get; set; }
         public Quaternion localRotation { get; set; }
         public Vector3 localPosition { get; set; }
+        public Vector3 localScale { get; set; } = new(1, 1, 1);
         public Vector3 position
         {
             get => (parent?.position ?? default) + localPosition;

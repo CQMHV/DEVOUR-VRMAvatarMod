@@ -17,8 +17,35 @@ internal static class SceneTests
     private static int BodyCount => ((System.Collections.IDictionary)typeof(SceneBodies)
         .GetField("bodies", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null)).Count;
 
+    private static void InmateRigTests(Action<bool, string> check)
+    {
+        var rig = new Transform { parent = new Transform(), localScale = new(1.2f, 1.2f, 1.2f) };
+        var armature = new Transform { parent = rig, localScale = new(.425f, .425f, .486f) };
+        var hip = new Transform { parent = armature, localPosition = new(0, 1, 2) };
+        rig.Children.Add("Armature/Hips", hip);
+        var skeleton = HumanoidRig.Inmate(hip, out float scale);
+        check(skeleton.Root == rig && skeleton.Hip == hip, "inmate reads pose relative to Rig");
+        check(MathF.Abs(scale * skeleton.Root.localScale.y - .51f) < .0001f, "inmate inherits Rig scale once");
+        var anchor = new Transform { parent = rig };
+        var target = new Transform { parent = anchor, localPosition = new(1, 2, 3) };
+        HumanoidRig.AlignSeat(anchor, hip, target);
+        HumanoidRig.AlignSeat(anchor, hip, target);
+        check(target.position == hip.position, "inmate stays seated without cumulative offset");
+        hip.localPosition = new(2, 3, 4);
+        HumanoidRig.AlignSeat(anchor, hip, target);
+        check(target.position == hip.position, "inmate follows moving seat");
+        armature.localScale = default;
+        try { HumanoidRig.Inmate(hip, out _); check(false, "zero inmate scale accepted"); }
+        catch (InvalidDataException) { check(true, "zero inmate scale rejected"); }
+        rig.Children.Clear();
+        armature.localScale = new(1, 1, 1);
+        try { HumanoidRig.Inmate(hip, out _); check(false, "missing inmate path accepted"); }
+        catch (InvalidDataException) { check(true, "missing inmate path rejected"); }
+    }
+
     public static void Run(Catalog catalog, Action<bool, string> check)
     {
+        InmateRigTests(check);
         DissolveTests.Run(check);
         var errors = new List<string>();
         void Expect(bool ok, string name)

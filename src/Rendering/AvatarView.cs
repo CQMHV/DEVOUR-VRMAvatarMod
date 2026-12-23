@@ -24,6 +24,7 @@ internal sealed class AvatarView : IDisposable
     private readonly List<Renderer> parts = new();
     private readonly List<Renderer> suppressed = new();
     private readonly Transform srcHip, dstHip, poseRoot;
+    private readonly bool inmate;
     private readonly float humanScale;
     private readonly SpringPlayer springs;
     private readonly FacePlayer face = new();
@@ -65,6 +66,9 @@ internal sealed class AvatarView : IDisposable
         sourceAvatar = animator.avatar;
         (poseRoot, srcHip) = skeleton ?? new HumanoidRig(animator.transform, corpse ? CorpseRig.Hips(animator) : animator.GetBoneTransform(HumanBodyBones.Hips));
         if (!srcHip || (!preview && player.hipsTransform != srcHip)) throw new InvalidDataException("Player skeleton not ready.");
+        inmate = sourceAvatar && MonsterSceneRole.Slot(sourceAvatar.name) == Target.Inmate;
+        float armatureScale = 1f;
+        if (inmate) poseRoot = HumanoidRig.Inmate(srcHip, out armatureScale).Root;
         foreach (var skin in skins)
             if (skin && skin.sharedMesh) parts.Add(skin);
         if (parts.Count == 0) throw new InvalidDataException("Player outfit has no skin.");
@@ -99,7 +103,7 @@ internal sealed class AvatarView : IDisposable
                 corpseLeg = target[BoneSlot.LeftUpLeg];
             }
             else humanScale = animator.humanScale;
-            float scale = humanScale * (preview && !sceneBody ? 1.72f : 1.84f) / height;
+            float scale = humanScale * armatureScale * (preview && !sceneBody ? 1.72f : 1.84f) / height;
             if (!float.IsFinite(scale) || scale <= 0) throw new InvalidDataException("Invalid avatar scale.");
             // Inherit the pose root's authored scale once, including Zara's human armature.
             root.SetParent(poseRoot, false);
@@ -137,6 +141,7 @@ internal sealed class AvatarView : IDisposable
         body = inverse * (body - root.localPosition / humanScale);
         rotation = inverse * rotation;
         writer.Set(ref body, ref rotation, muscles);
+        if (inmate) HumanoidRig.AlignSeat(anchor.transform, srcHip, dstHip);
         corpseRig?.Observe(animator, corpseArm, corpseLeg);
         if (doll && dollHead && doll.HeadRenderers is { Length: > 0 } heads)
             dollHead.localScale = heads.Any(h => h && h.enabled && h.gameObject.activeInHierarchy)

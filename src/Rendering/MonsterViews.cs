@@ -7,7 +7,22 @@ using Object = UnityEngine.Object;
 namespace Devour.VRMAvatarMod.Rendering;
 
 // Some actors have more than one skeleton below a single Animator.
-internal readonly record struct HumanoidRig(Transform Root, Transform Hip);
+internal readonly record struct HumanoidRig(Transform Root, Transform Hip)
+{
+    // InmateLPAvatar encodes Armature/Hips relative to Rig, below the prefab Animator.
+    internal static HumanoidRig Inmate(Transform hip, out float scale)
+    {
+        if (!hip || !hip.parent || !hip.parent.parent || hip.parent.parent.Find("Armature/Hips") != hip)
+            throw new InvalidDataException("Missing inmate Armature/Hips.");
+        // Rig is inherited by the VRM. Only Armature's vertical scale remains to apply.
+        scale = hip.parent.localScale.y;
+        if (!float.IsFinite(scale) || scale <= 0) throw new InvalidDataException("Invalid inmate armature scale.");
+        return new(hip.parent.parent, hip);
+    }
+
+    internal static void AlignSeat(Transform anchor, Transform sourceHip, Transform targetHip) =>
+        anchor.position += sourceHip.position - targetHip.position;
+}
 
 internal sealed class MonsterViews : IDisposable
 {
