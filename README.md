@@ -27,7 +27,7 @@ The mod estimates five vowel shapes from the spectrum of the local voice capture
 
 In **Mod Settings → VRM → Model manager**, choose Bosses, Minions or Offerings. Select a category default or a specific target on the left. For an individual target, choose **Use default**, **Original** or a VRM and select **Apply**.
 
-The Town ghosts and Slaughterhouse bone monsters share their respective choices with their purgatory variants. Bone monsters use an experimental Humanoid built from the prefab. The Carnival doll is the first supported offering. Its loose head keeps the game model. Map names follow the in-game map picker. Each specific target uses one representative idle, without attacks or scripted events. Original game outfits are represented by a label.
+The Town ghosts and Slaughterhouse bone monsters share their respective choices with their purgatory variants. Bone monsters use an experimental Humanoid built from the prefab. The Carnival doll is the first supported offering. Loose heads and the head on the altar use the selected doll model’s head mesh. The headless body keeps its doll outfit. Map names follow the in-game map picker. Each specific target uses one representative idle, without attacks or scripted events. Original game outfits are represented by a label.
 
 Guests follow the host unless they choose **Camera and rendering → Monster and offering models → Mine this round**. Returning to the lobby or disconnecting restores **Follow host**. Protocol 6 requires both players to update for player, monster and offering synchronization. The host sends defaults and overrides for the current scene.
 

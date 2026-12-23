@@ -263,6 +263,18 @@ namespace Devour.VRMAvatarMod.Multiplayer
 
 namespace Devour.VRMAvatarMod.Rendering
 {
+    internal sealed class DollHeadView(GameObject root, ModelAssets assets, bool[][] masks) : IDisposable
+    {
+        public static readonly List<GameObject> Loose = new();
+        public static readonly HashSet<GameObject> Visible = new();
+        public static IEnumerable<GameObject> Roots() => Loose;
+        public void Animate()
+        {
+            if (assets.IsUsable && masks != null && root.activeInHierarchy) Visible.Add(root);
+            else Visible.Remove(root);
+        }
+        public void Dispose() => Visible.Remove(root);
+    }
     internal sealed class ModelAssets : IDisposable
     {
         public ModelAssets(Model model) { }

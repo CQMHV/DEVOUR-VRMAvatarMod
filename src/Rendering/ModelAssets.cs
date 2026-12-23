@@ -292,6 +292,62 @@ internal sealed class ModelAssets : IDisposable
         return top;
     }
 
+    private (Mesh Mesh, Material[] Materials)[] headMeshes;
+
+    internal (Mesh Mesh, Material[] Materials)[] HeadMeshes(bool[][] masks)
+    {
+        if (headMeshes != null) return headMeshes;
+        var frames = new Matrix4x4[Parts.Length];
+        for (int i = 0; i < Parts.Length; i++)
+        {
+            var p = Parts[i].Pose;
+            var local = Matrix4x4.TRS(new(p[0], p[1], p[2]), new(p[3], p[4], p[5], p[6]), new(p[7], p[8], p[9]));
+            frames[i] = i == 0 ? local : frames[Parts[i].Parent] * local;
+        }
+        // Use the same facing convention as the turntable, independent of the
+        // authored bind-pose yaw. The native loose head looks along local +Z.
+        Vector3 Position(BoneSlot slot) =>
+            frames[Array.FindIndex(Parts, p => p.BoneSlot == slot)].MultiplyPoint3x4(Vector3.zero);
+        var across = Position(BoneSlot.RightArm) - Position(BoneSlot.LeftArm);
+        var forward = Vector3.Cross(across, Vector3.up).normalized;
+        var facing = Matrix4x4.Rotate(Quaternion.Euler(0, -Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg, 0));
+        var result = new List<(Mesh, Material[])>();
+        for (int i = 0; i < groups.Count; i++)
+        {
+            if (masks[i] is not { } mask) continue;
+            var g = groups[i];
+            var indices = new Dictionary<int, int>();
+            var faces = new List<int[]>();
+            var materials = new List<Material>();
+            for (int j = 0; j < g.Materials.Length; j++)
+            {
+                var tris = DollGeometry.Cut(mask, g.Mesh.GetTriangles(j).ToArray(), indices);
+                if (tris.Length == 0) continue;
+                faces.Add(tris);
+                materials.Add(g.Materials[j]);
+            }
+            if (indices.Count == 0) continue;
+            var mesh = Own(new Mesh());
+            if (indices.Count > ushort.MaxValue) mesh.indexFormat = IndexFormat.UInt32;
+            var vertices = g.Mesh.vertices.ToArray();
+            var normals = g.Mesh.normals.ToArray();
+            var uv = g.Mesh.uv.ToArray();
+            var frame = facing * frames[g.Node];
+            var normal = frame.inverse.transpose;
+            var kept = new int[indices.Count];
+            foreach (var (from, to) in indices) kept[to] = from;
+            mesh.vertices = kept.Select(k => frame.MultiplyPoint3x4(vertices[k])).ToArray();
+            mesh.normals = kept.Select(k => normal.MultiplyVector(normals[k]).normalized).ToArray();
+            mesh.uv = kept.Select(k => uv[k]).ToArray();
+            mesh.subMeshCount = faces.Count;
+            for (int j = 0; j < faces.Count; j++) mesh.SetTriangles(faces[j], j);
+            mesh.RecalculateBounds();
+            result.Add((mesh, materials.ToArray()));
+        }
+        if (result.Count == 0) throw new InvalidDataException("VRM has no detachable head geometry");
+        return headMeshes = result.ToArray();
+    }
+
     public void Dispose()
     {
         if (depthCandidates.Count != 0)

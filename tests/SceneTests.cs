@@ -245,6 +245,9 @@ internal static class SceneTests
         World.World.Remove(liveNathan);
         Scan();
         CheckZara(Scan, Tick, Expect);
+        var looseHead = new GameObject();
+        var altarHead = new GameObject { activeInHierarchy = false };
+        DollHeadView.Loose.AddRange([looseHead, altarHead]);
         var toy = new DollBehaviour();
         toy.animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
         toy.HeadRenderers[0].enabled = false;
@@ -266,6 +269,12 @@ internal static class SceneTests
         Scan();
         Expect(!slaughter.m_Animator.Visible && slaughter.m_Animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms &&
             corpse.m_Animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms, "both corpse culling modes restored");
+        Expect(DollHeadView.Visible.SetEquals([looseHead]), "only the active loose head has an offering VRM");
+        looseHead.activeInHierarchy = false;
+        altarHead.activeInHierarchy = true;
+        Tick();
+        Expect(DollHeadView.Visible.SetEquals([altarHead]), "pickup hides loose head and altar can display it");
+        DollHeadView.Loose.Remove(looseHead);
         Expect(toy.animator.Visible && !spirit.m_Animator.Visible && !corpse.m_Animator.Visible, "offering only");
         Expect(toy.animator.cullingMode == AnimatorCullingMode.AlwaysAnimate,
             "headless live doll must write bones while its original body is suppressed");
@@ -297,6 +306,8 @@ internal static class SceneTests
         Scan();
         Expect(!toy.animator.Visible && toy.animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms,
             "removing doll VRM restores native animator settings");
+        Expect(DollHeadView.Visible.Count == 0, "original selection releases detached head");
+        DollHeadView.Loose.Clear();
         World.World.Remove(toy);
         Expect(future.animator.Visible && !ghost.Visible && !animal.Visible && !inmate.Visible,
             "unlisted humanoid inherits, live and scene stock overrides");

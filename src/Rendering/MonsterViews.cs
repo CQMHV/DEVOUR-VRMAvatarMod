@@ -79,6 +79,8 @@ internal sealed class MonsterViews : IDisposable
                 if (doll && doll.animator && doll.animator.avatar && doll.animator.avatar.isHuman)
                     Select(Target.Doll)?.Track(doll, doll.animator, doll.BodyRenderers, doll.HeadRenderers,
                         doll.EyeRenderers?.Select(x => (Renderer)x).ToArray());
+            foreach (var head in DollHeadView.Roots())
+                Select(Target.Doll)?.TrackHead(head);
             foreach (var bone in Object.FindObjectsOfType<CorpseBehaviour>())
                 if (bone) TrackCorpse(bone.m_Animator);
             foreach (var bone in Object.FindObjectsOfType<PurgatoryCorpseBehaviour>())
@@ -223,7 +225,9 @@ internal sealed class MonsterViews : IDisposable
         private readonly Dictionary<int, BindingRetry> retries = new();
         private BindingRetry loadRetry;
         private Entry entry;
-        private Task<Model> pending;
+        private Task<(Model Data, bool[][] Masks)> pending;
+        private bool[][] masks;
+        private readonly Dictionary<int, DollHeadView> heads = new();
         private ModelAssets assets;
         public readonly HashSet<Target> Slots = new();
         public bool HasBody => bindings.Count > 0;
@@ -240,12 +244,18 @@ internal sealed class MonsterViews : IDisposable
                 entry = model;
             }
             if (entry == null || Ready || loadRetry?.Waiting == true) return;
-            pending ??= Task.Run(entry.Load);
+            pending ??= Task.Run(() =>
+            {
+                var data = model.Load();
+                return (data, DollGeometry.Masks(data));
+            });
             if (pending is not { IsCompleted: true } load) return;
             pending = null;
             try
             {
-                assets = new ModelAssets(load.GetAwaiter().GetResult());
+                var result = load.GetAwaiter().GetResult();
+                assets = new ModelAssets(result.Data);
+                masks = result.Masks;
                 loadRetry = null;
             }
             catch (Exception e) { (loadRetry ??= new()).Fail($"[Monster] {kind} load failed", e); }
@@ -270,6 +280,18 @@ internal sealed class MonsterViews : IDisposable
                 bindings.Remove(key);
             }
             return true;
+        }
+
+        public void TrackHead(GameObject head)
+        {
+            int key = head.GetInstanceID();
+            if (!seen.Add(key) || heads.ContainsKey(key) || Waiting(key)) return;
+            try
+            {
+                heads.Add(key, new DollHeadView(head, assets, masks));
+                retries.Remove(key);
+            }
+            catch (Exception e) { Retry(key, e); }
         }
 
         public void TrackBoss(SurvivalAzazelBehaviour boss)
@@ -334,11 +356,26 @@ internal sealed class MonsterViews : IDisposable
                 item.Dispose();
                 bindings.Remove(key);
             }
+            foreach (var key in heads.Keys.Where(x => !seen.Contains(x)).ToArray())
+            {
+                heads[key].Dispose();
+                heads.Remove(key);
+            }
             seen.Clear();
         }
 
         public void Animate()
         {
+            foreach (var (key, head) in heads)
+            {
+                try { head.Animate(); }
+                catch (Exception e)
+                {
+                    heads.Remove(key);
+                    head.Dispose();
+                    Retry(key, e);
+                }
+            }
             foreach (var (key, rig) in waiting)
             {
                 if (!rig || !rig.isActiveAndEnabled || !rig.isInitialized || !rig.avatar ||
@@ -379,6 +416,9 @@ internal sealed class MonsterViews : IDisposable
         public void Dispose()
         {
             foreach (var item in bindings.Values) item.Dispose();
+            foreach (var head in heads.Values) head.Dispose();
+            heads.Clear();
+            masks = null;
             Slots.Clear();
             bindings.Clear();
             waiting.Clear();

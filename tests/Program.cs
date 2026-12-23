@@ -155,10 +155,39 @@ try
         (previous, current) = (current, next);
     }
     Require(current.Y > .99f, "spring returns to rest after 240 steps");
+    var sample = new Model
+    {
+        Nodes = [new() { Parent = -1 }, new() { BoneSlot = BoneSlot.Head }, new() { Parent = 1 }],
+        Groups = [
+            new() { Bones = [0, 1, 2], Counts = [1, 1, 2, 1],
+                Weights = [new() { Weight = 1 }, new() { Index = 1, Weight = 1 },
+                    new() { Index = 1, Weight = .3f }, new() { Index = 2, Weight = .7f }, new() { Index = 2, Weight = 1 }] },
+            new() { Node = 2, Bones = [], Vertices = new float[9] },
+            new() { Node = 0, Bones = [], Vertices = new float[9] }
+        ]
+    };
+    var masks = DollGeometry.Masks(sample);
+    Require(masks[0].SequenceEqual(new[] { false, true, true, true }) && masks[1].All(x => x) && masks[2] == null,
+        "head and rigid child meshes exclude torso");
+    var kept = new Dictionary<int, int>();
+    Require(DollGeometry.Cut(masks[0], [0, 1, 2, 2, 3, 1], kept).SequenceEqual(new[] { 0, 1, 2 }) &&
+        !kept.ContainsKey(0) && DollGeometry.Cut(masks[0], [1, 3, 2], kept).SequenceEqual(new[] { 2, 1, 0 }),
+        "detached head drops neck seams and preserves material section indexing");
     foreach (var path in args)
     {
         using var stream = File.OpenRead(path);
         var avatar = VrmFile.Read(stream);
+        var headMasks = DollGeometry.Masks(avatar);
+        int triangles = 0;
+        for (int i = 0; i < avatar.Groups.Length; i++)
+        {
+            if (headMasks[i] is not { } mask) continue;
+            var selected = new Dictionary<int, int>();
+            foreach (var submesh in avatar.Groups[i].Sections)
+                triangles += DollGeometry.Cut(mask, submesh.Triangles, selected).Length / 3;
+        }
+        Require(triangles > 0 && triangles < avatar.Info.Triangles, "detachable head subset");
+        Console.WriteLine($"Head triangles: {triangles}");
         Require(avatar.Groups.Any(g => g.Bones.Length >= ModelChecks.Required.Length), "humanoid skin");
         Console.WriteLine($"{avatar.Info.Name}: {avatar.Nodes.Length} nodes, {avatar.Info.Triangles} triangles, {avatar.Info.Draws} draws, {avatar.Springs?.Segments.Length ?? 0} spring segments.");
     }
