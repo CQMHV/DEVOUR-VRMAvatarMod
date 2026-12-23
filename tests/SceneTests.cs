@@ -180,6 +180,19 @@ internal static class SceneTests
         demon.Destroyed = true;
         Scan();
         Expect(demon.animator.Visible, "visible body outlives destroyed AI");
+        Plugin.Monsters = new("studio.test", "studio.test", new Dictionary<Target, string>
+        {
+            [Target.Cultist] = MonsterOutfits.Original
+        });
+        Scan();
+        Expect(!demon.animator.Visible && boss.animator.Visible &&
+            demon.animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms,
+            "a shared VRM does not keep a dismissed corpse slot alive");
+        Plugin.Monsters = new("studio.test", "studio.test");
+        demon.Destroyed = false;
+        Scan();
+        Expect(demon.animator.Visible, "respawn uses the selected VRM again");
+        demon.Destroyed = true;
         skin.enabled = false;
         Scan();
         Expect(!demon.animator.Visible && demon.animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms,
