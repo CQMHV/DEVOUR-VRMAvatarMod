@@ -87,6 +87,7 @@ internal static class SceneTests
         var scene = new Survival();
         var boss = new SurvivalAzazelBehaviour();
         boss.animator.Failures = 1;
+        boss.animator.cullingMode = AnimatorCullingMode.CullCompletely;
         World.World.AddRange([scene, boss]);
         using var monsters = new MonsterViews();
         void Tick() { monsters.Update(catalog, default); monsters.Animate(); }
@@ -105,24 +106,50 @@ internal static class SceneTests
         Time.unscaledTime += 1;
         Tick();
         Expect(boss.animator.Visible, "live monster recovers");
+        Expect(boss.animator.cullingMode == AnimatorCullingMode.AlwaysAnimate, "live boss also protects a culled controller");
         boss.enabled = boss.animator.enabled = boss.animator.isInitialized = false;
         var demon = new SurvivalDemonBehaviour();
+        demon.animator.avatar.name = "CultistNewAvatar";
+        var wheelchair = new SurvivalDemonBehaviour();
+        wheelchair.animator.avatar.name = "InmateLPAvatar";
+        demon.animator.cullingMode = wheelchair.animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+        World.World.Add(wheelchair);
         var skin = demon.bodyRenderers[0];
         skin.rootBone = new Transform { Owner = demon.animator };
         World.World.Add(demon);
         void Scan() { Time.unscaledTime += 1; Tick(); }
         Scan();
         Expect(boss.animator.Visible && boss.animator.Attempts == 2, "disabled boss keeps the original pose reader");
-        Expect(demon.animator.Visible, "live demon binds");
+        Expect(!boss.animator.enabled && boss.animator.cullingMode == AnimatorCullingMode.CullCompletely,
+            "disabled boss keeps the death pose without forcing animation");
+        Expect(demon.animator.Visible && demon.animator.cullingMode == AnimatorCullingMode.AlwaysAnimate,
+            "live crawling demon keeps writing bones");
+        Expect(wheelchair.animator.Visible && wheelchair.animator.cullingMode == AnimatorCullingMode.AlwaysAnimate,
+            "live wheelchair inmate keeps writing bones");
+        wheelchair.bodyRenderers[0].enabled = false;
+        Tick();
+        Expect(!wheelchair.animator.Visible && wheelchair.animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms &&
+            demon.animator.cullingMode == AnimatorCullingMode.AlwaysAnimate, "hiding one actor restores only its own mode");
+        wheelchair.bodyRenderers[0].enabled = true;
+        Tick();
+        Expect(wheelchair.animator.Visible && wheelchair.animator.cullingMode == AnimatorCullingMode.AlwaysAnimate,
+            "reactivated inmate resumes updates");
+        World.World.Remove(wheelchair);
         demon.enabled = demon.animator.enabled = demon.animator.isInitialized = false;
         var rb = new Rigidbody { transform = skin.rootBone };
         demon.rigRigidbodies = [rb];
         Scan();
         Expect(demon.animator.Visible && demon.animator.Attempts == 1, "same bones continue through ragdoll");
-        var doll = new Animator { enabled = false };
+        Expect(!demon.animator.enabled && demon.animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms &&
+            !rb.isKinematic, "same-rig physics retains control");
+        Expect(!wheelchair.animator.Visible && wheelchair.animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms,
+            "unbinding a visible inmate restores its original mode");
+        demon.animator.enabled = demon.animator.isInitialized = true;
+        var doll = new Animator { enabled = false, cullingMode = AnimatorCullingMode.CullCompletely };
         skin.rootBone = new Transform { Owner = doll };
         Tick();
         Expect(!doll.Visible && demon.animator.Visible, "unrelated physics cannot redirect a pose");
+        Expect(demon.animator.cullingMode == AnimatorCullingMode.AlwaysAnimate, "resumed animator is protected");
         rb.transform = skin.rootBone;
         rb.isKinematic = true;
         Tick();
@@ -134,6 +161,9 @@ internal static class SceneTests
         doll.avatar.isHuman = true;
         Tick();
         Expect(doll.Visible && !demon.animator.Visible, "visible physical skeleton takes over immediately");
+        Expect(demon.animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms &&
+            !doll.enabled && doll.cullingMode == AnimatorCullingMode.CullCompletely && !rb.isKinematic,
+            "handoff releases the original animator and leaves the physical rig untouched");
         rb.isKinematic = true;
         demon.animator.gameObject.activeInHierarchy = false;
         Scan();
@@ -145,12 +175,15 @@ internal static class SceneTests
         skin.rootBone = new Transform { Owner = demon.animator };
         Tick();
         Expect(!doll.Visible && demon.animator.Visible, "return to the original skeleton");
+        Expect(demon.animator.cullingMode == AnimatorCullingMode.AlwaysAnimate &&
+            doll.cullingMode == AnimatorCullingMode.CullCompletely, "only the original animation resumes");
         demon.Destroyed = true;
         Scan();
         Expect(demon.animator.Visible, "visible body outlives destroyed AI");
         skin.enabled = false;
         Scan();
-        Expect(!demon.animator.Visible, "despawned body releases its replacement");
+        Expect(!demon.animator.Visible && demon.animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms,
+            "despawned body releases its replacement and animation override");
         boss.bodyRenderers[0].enabled = false;
         Tick();
         Expect(!boss.animator.Visible, "hidden boss does not leave a floating model");
@@ -171,23 +204,85 @@ internal static class SceneTests
         scene.m_activeEnding = null;
         Tick();
         Expect(!sam.Visible && ghosts.All(g => !g.Visible), "ending cleanup");
+        foreach (var mode in new[] { AnimatorCullingMode.CullUpdateTransforms, AnimatorCullingMode.CullCompletely })
+        {
+            var nathan = new Animator { avatar = new Avatar { name = "AzazelNathanAvatar" }, cullingMode = mode };
+            scene.m_activeEnding = new GameObject { Rigs = [nathan] };
+            Tick();
+            Expect(nathan.Visible && nathan.cullingMode == AnimatorCullingMode.AlwaysAnimate,
+                "Nathan ending updates bones without a visible prop");
+            nathan.gameObject.activeInHierarchy = false;
+            Tick();
+            Expect(!nathan.Visible && nathan.cullingMode == mode, "hidden cinematic actor restores culling");
+            nathan.gameObject.activeInHierarchy = true;
+            Tick();
+            Expect(nathan.Visible && nathan.cullingMode == AnimatorCullingMode.AlwaysAnimate,
+                "reactivated cinematic actor resumes bone updates");
+            scene.m_activeEnding = null;
+            Tick();
+            Expect(!nathan.Visible && nathan.cullingMode == mode, "ending releases original animator mode");
+        }
+        var introNathan = new Animator
+        {
+            avatar = new Avatar { name = "AzazelNathanAvatar" },
+            cullingMode = AnimatorCullingMode.CullUpdateTransforms,
+            isInitialized = false
+        };
+        scene.m_SlaughterhouseIntro = new Survival { m_IntroNathan = new GameObject { Rigs = [introNathan] } };
+        Tick();
+        Expect(!introNathan.Visible && introNathan.Attempts == 0, "intro waits for Nathan's humanoid initialization");
+        introNathan.isInitialized = true;
+        Tick();
+        Expect(introNathan.Visible && introNathan.cullingMode == AnimatorCullingMode.AlwaysAnimate,
+            "intro Nathan animates without a live boss controller");
+        var liveNathan = new AzazelNathanBehaviour();
+        liveNathan.animator.avatar = introNathan.avatar;
+        World.World.Add(liveNathan);
+        scene.m_SlaughterhouseIntro.m_IntroNathan = null;
+        Tick();
+        Expect(!introNathan.Visible && introNathan.cullingMode == AnimatorCullingMode.CullUpdateTransforms &&
+            liveNathan.animator.Visible, "Nathan intro releases to the separate AI actor");
+        World.World.Remove(liveNathan);
+        Scan();
         CheckZara(Scan, Tick, Expect);
         var toy = new DollBehaviour();
+        toy.animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+        toy.HeadRenderers[0].enabled = false;
         var spirit = new PurgatoryGhostBehaviour { m_Animator = new() };
+        var slaughter = new CorpseBehaviour { m_Animator = new() };
         var corpse = new PurgatoryCorpseBehaviour { m_Animator = new() };
+        slaughter.m_Animator.avatar.name = "CorpseAvatar";
+        slaughter.m_Animator.avatar.isHuman = false;
+        slaughter.m_Animator.cullingMode = corpse.m_Animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
         corpse.m_Animator.avatar.name = "CorpseAvatar";
         corpse.m_Animator.avatar.isHuman = false;
-        World.World.AddRange([toy, spirit, corpse]);
+        World.World.AddRange([toy, spirit, corpse, slaughter]);
         Plugin.Monsters = new("studio.test", "studio.test");
         Scan();
+        Expect(slaughter.m_Animator.Visible && slaughter.m_Animator.cullingMode == AnimatorCullingMode.AlwaysAnimate &&
+            corpse.m_Animator.cullingMode == AnimatorCullingMode.AlwaysAnimate, "both Generic corpse animators keep updating");
         Expect(!toy.animator.Visible && spirit.m_Animator.Visible && corpse.m_Animator.Visible, "purgatory and offering separation");
         Plugin.Monsters = new("", "", Offering: "studio.test");
         Scan();
+        Expect(!slaughter.m_Animator.Visible && slaughter.m_Animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms &&
+            corpse.m_Animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms, "both corpse culling modes restored");
         Expect(toy.animator.Visible && !spirit.m_Animator.Visible && !corpse.m_Animator.Visible, "offering only");
+        Expect(toy.animator.cullingMode == AnimatorCullingMode.AlwaysAnimate,
+            "headless live doll must write bones while its original body is suppressed");
+        toy.HeadRenderers[0].enabled = true;
+        toy.animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
+        Tick();
+        Expect(toy.animator.Visible && toy.animator.Attempts == 1 &&
+            toy.animator.cullingMode == AnimatorCullingMode.AlwaysAnimate, "reattached head retains live pose source");
         toy.BodyRenderers[0].enabled = false;
         Tick();
-        Expect(!toy.animator.Visible, "consumed toy hidden");
-        World.World.RemoveAll(o => o == toy || o == spirit || o == corpse);
+        Expect(!toy.animator.Visible && toy.animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms,
+            "hidden carried doll restores native culling");
+        toy.BodyRenderers[0].enabled = true;
+        Tick();
+        Expect(toy.animator.Visible && toy.animator.cullingMode == AnimatorCullingMode.AlwaysAnimate,
+            "dropped doll resumes bone updates");
+        World.World.RemoveAll(o => o == spirit || o == corpse || o == slaughter);
         var future = new SurvivalDemonBehaviour();
         future.animator.avatar.name = "UnlistedHumanoid";
         var ghost = new Animator { avatar = new Avatar { name = "GhostAvatar" } };
@@ -200,6 +295,9 @@ internal static class SceneTests
             [Target.Inmate] = MonsterOutfits.Original, [Target.Ghost] = MonsterOutfits.Original
         });
         Scan();
+        Expect(!toy.animator.Visible && toy.animator.cullingMode == AnimatorCullingMode.CullUpdateTransforms,
+            "removing doll VRM restores native animator settings");
+        World.World.Remove(toy);
         Expect(future.animator.Visible && !ghost.Visible && !animal.Visible && !inmate.Visible,
             "unlisted humanoid inherits, live and scene stock overrides");
         Plugin.Monsters = new("studio.test", "", new Dictionary<Target, string>

@@ -60,11 +60,13 @@ namespace UnityEngine
         public T[] GetComponentsInChildren<T>(bool inactive) => Owner.GetComponentsInChildren<T>(inactive);
     }
     internal class Avatar : Object { public bool isHuman = true; }
+    internal enum AnimatorCullingMode { AlwaysAnimate, CullUpdateTransforms, CullCompletely }
     internal class Animator : Behaviour
     {
         public Transform transform = new();
         public Avatar avatar = new();
         public bool isHuman => avatar.isHuman;
+        public AnimatorCullingMode cullingMode;
         public bool isInitialized = true;
         public int Failures, Attempts;
         public Devour.VRMAvatarMod.Rendering.HumanoidRig? Skeleton { get; set; }

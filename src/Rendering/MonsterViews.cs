@@ -266,7 +266,7 @@ internal sealed class MonsterViews : IDisposable
             {
                 if (current.Rig == rig && current.Avatar == rig.avatar && current.Skeleton == skeleton &&
                     current.Form == form && current.Parts.Any(x => x)) return false;
-                current.View.Dispose();
+                current.Dispose();
                 bindings.Remove(key);
             }
             return true;
@@ -331,7 +331,7 @@ internal sealed class MonsterViews : IDisposable
             {
                 var item = bindings[key];
                 if (item.Live && !item.Enemy && item.VisibleBody && item.SourceActive) continue;
-                item.View.Dispose();
+                item.Dispose();
                 bindings.Remove(key);
             }
             seen.Clear();
@@ -364,13 +364,13 @@ internal sealed class MonsterViews : IDisposable
                     var body = item.VisibleBody;
                     if (body && item.Live) item.FollowBody(body, assets);
                     bool show = body && item.SourceActive;
-                    item.View.Animate(show);
+                    item.Animate(show);
                     if (show) retries.Remove(key);
                 }
                 catch (Exception e)
                 {
                     bindings.Remove(key);
-                    item.View.Dispose();
+                    item.Dispose();
                     Retry(key, e);
                 }
             }
@@ -378,7 +378,7 @@ internal sealed class MonsterViews : IDisposable
 
         public void Dispose()
         {
-            foreach (var item in bindings.Values) item.View.Dispose();
+            foreach (var item in bindings.Values) item.Dispose();
             Slots.Clear();
             bindings.Clear();
             waiting.Clear();
@@ -395,7 +395,7 @@ internal sealed class MonsterViews : IDisposable
 
         private sealed class Binding(Animator rig, Avatar avatar, SkinnedMeshRenderer[] parts,
             AvatarView view, Behaviour enemy = null, SkinnedMeshRenderer[] skins = null, Renderer[] extras = null,
-            HumanoidRig? skeleton = null, GameObject form = null)
+            HumanoidRig? skeleton = null, GameObject form = null) : IDisposable
         {
             public readonly Animator Rig = rig;
             public readonly Avatar Avatar = avatar;
@@ -411,6 +411,39 @@ internal sealed class MonsterViews : IDisposable
                     selected.Root && selected.Hip && selected.Hip.gameObject.activeInHierarchy));
             public SkinnedMeshRenderer VisibleBody => Rig && Rig.avatar == Avatar
                 ? Parts.FirstOrDefault(x => x && x.enabled && x.gameObject.activeInHierarchy) : null;
+
+            private AnimatorCullingMode? savedCulling;
+
+            public void Animate(bool show)
+            {
+                // Suppressing the native meshes must not stop bone updates. Release
+                // the override when physics takes over, but keep sampling its pose.
+                if (show && source == Rig && Rig.isActiveAndEnabled)
+                {
+                    var mode = Rig.cullingMode;
+                    if (mode != AnimatorCullingMode.AlwaysAnimate)
+                    {
+                        savedCulling = mode;
+                        Rig.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    }
+                }
+                else RestoreCulling();
+                View.Animate(show);
+            }
+
+            private void RestoreCulling()
+            {
+                if (savedCulling is not { } mode) return;
+                if (Rig && Rig.cullingMode == AnimatorCullingMode.AlwaysAnimate)
+                    Rig.cullingMode = mode;
+                savedCulling = null;
+            }
+
+            public void Dispose()
+            {
+                RestoreCulling();
+                View.Dispose();
+            }
 
             public void FollowBody(SkinnedMeshRenderer body, ModelAssets assets)
             {
