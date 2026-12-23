@@ -2,7 +2,7 @@
 
 [English](README.md) · [安装指南](docs/Play.txt) · [模型格式](docs/Models.md) · [测试范围](docs/Compatibility.md) · [更新日志](CHANGELOG.md) · [许可与来源](NOTICE.md)
 
-**1.3.1 · 不含模型。** 请自行准备带贴图的 VRM 1.0 文件。加载器需另装。
+**1.4.0 · 不含模型。** 请自行准备带贴图的 VRM 1.0 文件。加载器需另装。
 
 在 Windows x64 桌面版 DEVOUR 中，用本地 VRM 1.0 模型替换角色。打开 **外观 → VRM** 试穿，点击「穿戴」保存。
 
@@ -49,7 +49,7 @@
 
 ## 使用
 
-从 [GitHub Releases](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest) 或 [Nexus Mods](https://www.nexusmods.com/devour/mods/29) 下载 Windows x64 压缩包。两个平台提供相同的手动安装包。
+从 [GitHub Releases](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest) 下载 Windows x64 压缩包。1.4.0 仅在 GitHub 发布，[Nexus Mods](https://www.nexusmods.com/devour/mods/29) 仍提供较早版本。
 
 在 Steam 库中右键 DEVOUR，选择「管理 → 浏览本地文件」。
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0]
+
+- Pin every grabbable spring chain in the lobby. Large sets of pins now sync across multiple messages. Use the same version on all modded clients.
+- Zoom with Alt + mouse wheel and hold character facing during Tab orbit. Third person works during carries and executions, pauses for jump scares and stays disabled in VR.
+- Preview original monsters and offerings in the in-game idle pose. Detached Carnival doll heads use the selected avatar on the ground and on altars.
+- Keep monster and offering animations running through model replacement. Track each rig separately, preserve ragdoll control and improve corpse animation playback in the Slaughterhouse and Purgatory.
+- Log scale changes per monster instance to help diagnose unusually small replacements.
+
 ## [1.3.1]
 
 - Keep teammate avatars visible when lobby spring updates arrive ahead of the avatar roster. Reordered roster messages can no longer discard a pending pin.
