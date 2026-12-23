@@ -99,7 +99,7 @@ internal sealed class Session : IDisposable
         Message(Strings.Catalog["status.restored"]);
     }
 
-    private void Release()
+    private void Release(bool clearSelection = true)
     {
         FacingLock.Clear();
         thirdPerson?.Dispose();
@@ -108,7 +108,7 @@ internal sealed class Session : IDisposable
         view = null;
         assets?.Dispose();
         assets = null;
-        Active = "";
+        if (clearSelection) Active = "";
         lastError = null;
     }
 
@@ -324,7 +324,8 @@ internal sealed class Session : IDisposable
         if (!assets.IsUsable)
         {
             var entry = Catalog.Find(Active);
-            Release();
+            // Rebuilding Unity resources does not mean the player selected the stock outfit.
+            Release(clearSelection: entry == null);
             if (entry != null && !Busy) Select(entry);
             return;
         }

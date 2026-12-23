@@ -255,9 +255,13 @@ namespace Devour.VRMAvatarMod.Multiplayer
             GripSender(peer, id, frame);
         }
         private static readonly AvatarProtocol Room = new(true, Guid.NewGuid());
+        private static readonly AvatarProtocol Guest = new(false, Room.Session);
+        public static bool Second;
         public static AvatarProtocol Tick(float now, string active, CharacterLoader[] players, CharacterLoader local, MonsterOutfits outfits)
         {
-            Room.HostTick(new HashSet<nint>(), new Dictionary<ulong, nint> { [1] = 0 }, active, default, now, (_, _) => { });
+            if (Second) Guest.ClientTick(8, active, now, (_, bytes) => Room.Receive(2, bytes, now, 2));
+            else if (Room.MemberCount > 0) Room.Forget(2);
+            Room.HostTick(new HashSet<nint> { 2 }, new Dictionary<ulong, nint> { [1] = 0, [9] = 2 }, active, default, now, (_, _) => { });
             return Room;
         }
     }
@@ -279,7 +283,8 @@ namespace Devour.VRMAvatarMod.Rendering
     }
     internal sealed class ModelAssets : IDisposable
     {
-        public ModelAssets(Model model) { }
+        public static int Created;
+        public ModelAssets(Model model) { Created++; }
         public bool IsUsable { get; private set; } = true;
         public void Dispose() => IsUsable = false;
     }
@@ -297,8 +302,9 @@ namespace Devour.VRMAvatarMod.Rendering
             if (++rig.Attempts <= rig.Failures) throw new InvalidOperationException("Transient bind failure");
         }
         public bool Matches(CharacterLoader player) => player.animator == rig;
+        public bool SameRig(CharacterLoader player) => player.animator == rig;
         public int AvatarLayer => rig.Visible ? 9 : -1;
-        public void Animate(bool show, bool grabbed = false) => rig.Visible = show;
+        public void Animate(bool show, bool grabbed = false, bool refreshingOutfit = false) => rig.Visible = show;
         public void Hide() => rig.Visible = false;
         public void Dispose() => Hide();
     }

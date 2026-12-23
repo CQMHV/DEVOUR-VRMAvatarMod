@@ -44,8 +44,23 @@ internal sealed class AvatarView : IDisposable
     }
     public int AvatarLayer => visible && anchor ? layer : -1;
 
-    public bool Matches(CharacterLoader player) =>
-        loader && player == loader && loader.hasLoadedOutfit && outfit == loader.loadedOutfit &&
+    public bool Matches(CharacterLoader player)
+    {
+        if (!SameRig(player) || !loader.hasLoadedOutfit || outfit != loader.loadedOutfit) return false;
+        // A lobby refresh may swap the renderers without changing outfit or animator.
+        var skins = player.skinnedMeshRenderers;
+        if (skins == null) return false;
+        int index = 0;
+        foreach (var skin in skins)
+        {
+            if (!skin || !skin.sharedMesh) continue;
+            if (index >= parts.Count || parts[index++] != skin) return false;
+        }
+        return index == parts.Count;
+    }
+
+    public bool SameRig(CharacterLoader player) =>
+        loader && player == loader && loader.behaviour && loader.behaviour.animator == animator &&
         animator && animator.avatar == sourceAvatar && anchor && srcHip && dstHip &&
         loader.hipsTransform == srcHip && parts[0];
 
@@ -122,10 +137,10 @@ internal sealed class AvatarView : IDisposable
         catch { Dispose(); throw; }
     }
 
-    public void Animate(bool show, bool grabbed = false)
+    public void Animate(bool show, bool grabbed = false, bool refreshingOutfit = false)
     {
         if (!show || !anchor || !animator || !poseRoot || !srcHip || !dstHip || !targetAvatar ||
-            animator.avatar != sourceAvatar || (!preview && (!loader || !loader.hasLoadedOutfit)))
+            animator.avatar != sourceAvatar || (!preview && (!loader || (!loader.hasLoadedOutfit && !refreshingOutfit))))
         {
             Hide();
             return;
@@ -156,12 +171,12 @@ internal sealed class AvatarView : IDisposable
             visible = true;
         }
         scaleTrace?.Sample(false);
-        if (wasVisible && !grabbed) return;
+        if (wasVisible && !grabbed && !loader) return;
         // Execution events can restore individual skins without changing the rig.
         foreach (var part in parts)
         {
             if (!part || part.forceRenderingOff) continue;
-            if (!grabbed || !suppressed.Contains(part)) suppressed.Add(part);
+            if (!suppressed.Contains(part)) suppressed.Add(part);
             part.forceRenderingOff = true;
         }
     }
