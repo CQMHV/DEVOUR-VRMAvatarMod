@@ -23,6 +23,8 @@ internal sealed class ModelSelection(Catalog catalog, Target target, string curr
     }
 
     public string Effective(string category) => Following ? category : Original ? "" : Choice;
+    public bool AllowsStockIdle(string category) => target != Target.Player && Effective(category).Length == 0;
+
     public void Choose(Entry entry)
     {
         if (entry != null && catalog.Find(entry.ModelId) == entry) Choice = entry.ModelId;

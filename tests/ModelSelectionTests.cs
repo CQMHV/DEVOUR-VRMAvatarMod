@@ -9,6 +9,16 @@ internal static class ModelSelectionTests
     {
         foreach (var slot in Enum.GetValues<Target>())
         {
+            var stock = new ModelSelection(catalog, slot, "");
+            check(stock.AllowsStockIdle("") == (slot != Target.Player), $"original idle scope {slot}");
+            if (stock.Individual)
+            {
+                check(!stock.AllowsStockIdle("missing"), $"inherited missing VRM stays missing for {slot}");
+                stock.Stock();
+                check(stock.AllowsStockIdle("custom"), $"explicit original overrides custom for {slot}");
+            }
+            stock.Choose(catalog.Models[0]);
+            check(!stock.AllowsStockIdle(""), $"VRM never reveals original for {slot}");
             var pose = new PoseChoice(slot);
             check(pose.Selected == null, $"standing before explicit opt-in for {slot}");
             var expected = slot switch
@@ -34,6 +44,13 @@ internal static class ModelSelectionTests
         check(IdleProfile.Choices(Target.Zara).Single().Controller == "AzazelZaraHuman" &&
             IdleProfile.Choices(Target.Doll).Single().Clip == "CreepyDollIdle" &&
             IdleProfile.Choices(Target.Player).Single().Controller == "PlayerControllerNew", "role-specific sources");
+        check(IdleProfile.IncludePart(Target.Zara, "Hair-Transparent", "Human Form") &&
+            !IdleProfile.IncludePart(Target.Zara, "Hair-Transparent", "Spider Form"), "only human Zara hair");
+        check(IdleProfile.IncludePart(Target.Doll, "Head", "SurvivalDoll") &&
+            IdleProfile.IncludePart(Target.Doll, "LeftEye_Low", "Eyes") &&
+            !IdleProfile.IncludePart(Target.Doll, "Head_LOD1", "SurvivalDoll"), "original offering head and eyes");
+        check(IdleProfile.IncludePart(Target.Inmate, "LOD0", "Wheel") &&
+            !IdleProfile.IncludePart(Target.Inmate, "LOD2", "Wheel"), "wheelchair highest detail only");
         var empty = new Catalog();
         var draft = new ModelSelection(empty, Target.Doll, "");
         check(draft.Following && draft.Effective("toy") == "toy" && draft.Card(0) == null, "empty inherited");

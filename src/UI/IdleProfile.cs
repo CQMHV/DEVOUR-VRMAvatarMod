@@ -21,6 +21,12 @@ internal readonly record struct IdleProfile(Target Slot, string Prefab, string C
         new(Target.Doll, "SurvivalDoll", "DollController", "CreepyDollIdle")
     ];
 
+    // Show only the highest detail geometry and Zara's human idle form.
+    internal static bool IncludePart(Target slot, string name, string parent) =>
+        !name.EndsWith("LOD1", StringComparison.Ordinal) && !name.EndsWith("LOD2", StringComparison.Ordinal) &&
+        name is not ("MuzzleFlash" or "SantaHat") &&
+        (slot != Target.Zara || parent == "Human Form");
+
     internal static IdleProfile[] Choices(Target slot) => Profiles.Where(p => p.Slot == slot ||
         (slot != Target.Player && p.Slot != Target.Player && MonsterOutfits.Category(p.Slot) == slot)).ToArray();
 }

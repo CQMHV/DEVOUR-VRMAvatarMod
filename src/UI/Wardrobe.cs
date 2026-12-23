@@ -31,7 +31,7 @@ internal sealed class Wardrobe(Session session) : ICustomPage
     private Entry desired, loading;
     private Task<Model> pending;
     private PreviewStage stage;
-    private bool failed, disposed, missing;
+    private bool failed, disposed, missing, stockIdle;
     private string Current => draft.Slot == Target.Player ? Plugin.Selection.Value : session.SelectedId(draft.Slot);
     private static string T(string key) => Strings.Get(key);
     private static Text Caption(Button button) => button.transform.Find("Text").GetComponent<Text>();
@@ -182,7 +182,13 @@ internal sealed class Wardrobe(Session session) : ICustomPage
     private void SetPose()
     {
         // Never reveal a different character's movement just by changing slots.
-        stage?.SetPose(pose.Selected);
+        if (stockIdle && pose.Selected != null) failed = false;
+        if (stockIdle && pose.Selected == null)
+        {
+            stage?.Dispose();
+            stage = null;
+        }
+        else stage?.SetPose(pose.Selected);
         UpdateMode();
     }
 
@@ -216,14 +222,16 @@ internal sealed class Wardrobe(Session session) : ICustomPage
     private void Preview()
     {
         MarkCards();
-        string id = draft.Effective(draft.Individual ? session.SelectedId(category) : "");
+        string inherited = draft.Individual ? session.SelectedId(category) : "";
+        string id = draft.Effective(inherited);
+        stockIdle = draft.AllowsStockIdle(inherited);
         var entry = catalog.Find(id);
         missing = id.Length != 0 && entry == null;
         string title = entry?.Info.Name ?? T(id.Length == 0 ? "model.original" : "model.missing");
         name.text = draft.Following ? Strings.Get("model.follow", title) : title;
         author.text = entry?.Info.Author ?? "";
         placeholder.text = entry != null ? "" : title;
-        if (entry == desired && !failed) return;
+        if (entry == desired && !failed && (entry != null || stage == null)) return;
         apply.interactable = false;
         desired = entry;
         failed = false;
@@ -254,6 +262,11 @@ internal sealed class Wardrobe(Session session) : ICustomPage
                 loading = desired;
                 pending = Task.Run(loading.Load);
             }
+            if (stockIdle && pose.Selected != null && stage == null && !failed)
+            {
+                stage = new PreviewStage(portrait, null);
+                SetPose();
+            }
             stage?.Tick();
         }
         catch (Exception e)
@@ -263,12 +276,13 @@ internal sealed class Wardrobe(Session session) : ICustomPage
             stage = null;
             Plugin.Logger.LogWarning("[Preview] " + e);
         }
-        if (stage?.MotionFailed == true && pose.Selected != null)
+        if ((stage?.MotionFailed == true || failed && stockIdle) && pose.Selected != null)
         {
             pose.Stand();
             UpdateMode();
         }
-        stand.interactable = idle.interactable = prevIdle.interactable = nextIdle.interactable = stage != null;
+        placeholder.enabled = !portrait.enabled;
+        stand.interactable = idle.interactable = prevIdle.interactable = nextIdle.interactable = stage != null || stockIdle;
         foreach (var button in viewControls) button.interactable = stage != null;
         refresh.interactable = !session.Busy;
         apply.interactable = draft.CanApply(session.Catalog, Current, session.Busy, stage != null);

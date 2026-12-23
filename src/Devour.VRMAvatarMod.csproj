@@ -13,7 +13,7 @@
             <Private>false</Private>
         </Reference>
         <Interop Include="Assembly-CSharp;udpkit;udpkit.common;udpkit.platform.photon;udpkit.platform.dotnet;PhotonRealtime;Photon3Unity3D;PhotonBolt;bolt;bolt.user;Opsive.UltimateCharacterController;Opsive.Shared;UnityEngine.AudioModule;UnityEngine.ParticleSystemModule;Il2Cppmscorlib;Il2CppSystem;UnityEngine.CoreModule;UnityEngine.AnimationModule;UnityEngine.DirectorModule;UnityEngine.InputLegacyModule;UnityEngine.ImageConversionModule;UnityEngine.UIModule;UnityEngine.UI;UnityEngine.TextRenderingModule"/>
-        <Interop Include="DissonanceVoip" />
+        <Interop Include="DissonanceVoip;Unity.Addressables;Unity.ResourceManager" />
         <Reference Include="@(Interop->'$(BepRoot)/interop/%(Identity).dll')">
             <Private>false</Private>
         </Reference>

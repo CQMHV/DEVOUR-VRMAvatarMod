@@ -17,6 +17,7 @@ internal sealed class PreviewStage : IDisposable
     private readonly RenderTexture texture;
     private readonly Transform pivot, body, chest;
     private IdlePreview idle;
+    private StockPreview stock;
     private readonly Transform[] nodes;
     private readonly Transform hip, left, right;
     private readonly Quaternion standingYaw, leftRest, rightRest;
@@ -47,37 +48,40 @@ internal sealed class PreviewStage : IDisposable
         try
         {
             stage.transform.position = new Vector3(0, 2500, 0);
-            assets = new ModelAssets(model);
             pivot = Child("Turntable");
-            body = Child("Model");
-            body.SetParent(pivot, false);
-            var (transforms, bones, height) = assets.Instantiate(body, Layer, face, null);
-            nodes = transforms;
-            hip = bones[BoneSlot.Hips];
-            joints = bones.Where(p => p.Key < BoneSlot.LeftHandThumb1).Select(p => p.Value).ToArray();
-            if (!float.IsFinite(height) || height <= 0) throw new InvalidDataException("Invalid model height");
-            pivot.localScale = Vector3.one * (1.8f / height);
-            if (assets.Springs is { Segments.Length: > 0 } rig)
-                springs = new SpringPlayer(rig, nodes, Mathf.Abs(body.lossyScale.x));
-            left = bones[BoneSlot.LeftArm];
-            right = bones[BoneSlot.RightArm];
-            var across = (right.position - left.position).normalized;
-            var forward = Vector3.Cross(across, Vector3.up).normalized;
-            if (forward.sqrMagnitude < .5f) throw new InvalidDataException("Invalid shoulder axis");
-            // Relax the imported T-pose without relying on a map-specific controller.
-            void Relax(Transform arm, Transform elbow, float side)
+            if (model != null)
             {
-                var direction = Vector3.down + across * side * .31f + forward * .07f;
-                arm.rotation = Quaternion.FromToRotation(elbow.position - arm.position, direction) * arm.rotation;
+                assets = new ModelAssets(model);
+                body = Child("Model");
+                body.SetParent(pivot, false);
+                var (transforms, bones, height) = assets.Instantiate(body, Layer, face, null);
+                nodes = transforms;
+                hip = bones[BoneSlot.Hips];
+                joints = bones.Where(p => p.Key < BoneSlot.LeftHandThumb1).Select(p => p.Value).ToArray();
+                if (!float.IsFinite(height) || height <= 0) throw new InvalidDataException("Invalid model height");
+                pivot.localScale = Vector3.one * (1.8f / height);
+                if (assets.Springs is { Segments.Length: > 0 } rig)
+                    springs = new SpringPlayer(rig, nodes, Mathf.Abs(body.lossyScale.x));
+                left = bones[BoneSlot.LeftArm];
+                right = bones[BoneSlot.RightArm];
+                var across = (right.position - left.position).normalized;
+                var forward = Vector3.Cross(across, Vector3.up).normalized;
+                if (forward.sqrMagnitude < .5f) throw new InvalidDataException("Invalid shoulder axis");
+                // Relax the imported T-pose without relying on a map-specific controller.
+                void Relax(Transform arm, Transform elbow, float side)
+                {
+                    var direction = Vector3.down + across * side * .31f + forward * .07f;
+                    arm.rotation = Quaternion.FromToRotation(elbow.position - arm.position, direction) * arm.rotation;
+                }
+                Relax(left, bones[BoneSlot.LeftForeArm], -1);
+                Relax(right, bones[BoneSlot.RightForeArm], 1);
+                chest = bones.GetValueOrDefault(BoneSlot.Chest) ?? bones[BoneSlot.Spine];
+                rest = chest.localRotation;
+                float idleYaw = -Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+                standingYaw = body.localRotation = Quaternion.Euler(0, idleYaw, 0);
+                leftRest = left.localRotation;
+                rightRest = right.localRotation;
             }
-            Relax(left, bones[BoneSlot.LeftForeArm], -1);
-            Relax(right, bones[BoneSlot.RightForeArm], 1);
-            chest = bones.GetValueOrDefault(BoneSlot.Chest) ?? bones[BoneSlot.Spine];
-            rest = chest.localRotation;
-            float idleYaw = -Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
-            standingYaw = body.localRotation = Quaternion.Euler(0, idleYaw, 0);
-            leftRest = left.localRotation;
-            rightRest = right.localRotation;
             texture = new RenderTexture(768, 1024, 24, RenderTextureFormat.ARGB32);
             if (!texture.Create()) throw new InvalidOperationException("Could not create the preview surface");
             camera = Child("Preview").gameObject.AddComponent<Camera>();
@@ -94,9 +98,9 @@ internal sealed class PreviewStage : IDisposable
             camera.targetTexture = texture;
             LightAt(new(-1.2f, 2.1f, 1.7f), new(1f, .90f, .82f), 2.3f);
             LightAt(new(1.4f, 1.8f, -.8f), new(.74f, .83f, 1), 1.8f);
-            Draw();
+            if (assets != null) Draw();
             output.texture = texture;
-            output.enabled = true;
+            output.enabled = assets != null;
         }
         catch { Dispose(); throw; }
     }
@@ -154,10 +158,11 @@ internal sealed class PreviewStage : IDisposable
     {
         // Start the asynchronous resource request first. Build our target
         // once, independently of the selected source character.
-        using var steps = idle.Prepare();
+        if (assets == null) stock = new StockPreview(Layer);
+        using var steps = idle.Prepare(stock);
         bool pending = steps.MoveNext();
         yield return "request";
-        if (writer == null)
+        if (assets != null && writer == null)
         {
             BindTarget();
             yield return "bind VRM";
@@ -196,7 +201,7 @@ internal sealed class PreviewStage : IDisposable
     {
         frameSize = 0;
         playing = true;
-        body.localRotation = Quaternion.identity;
+        if (assets != null) body.localRotation = Quaternion.identity;
         clock = default;
         nextFrame = 0;
     }
@@ -204,6 +209,7 @@ internal sealed class PreviewStage : IDisposable
     private void Stand()
     {
         playing = false;
+        if (assets == null) return;
         body.localRotation = standingYaw;
         assets.RestoreBindPose(nodes);
         left.localRotation = leftRest;
@@ -231,6 +237,9 @@ internal sealed class PreviewStage : IDisposable
         preparing = null;
         idle?.Dispose();
         idle = null;
+        stock?.Dispose();
+        stock = null;
+        if (assets == null && output) output.enabled = false;
     }
 
     public void Adjust(float degrees, float scale)
@@ -258,6 +267,7 @@ internal sealed class PreviewStage : IDisposable
             }
             catch (Exception error) { FailIdle(error); }
         }
+        if (assets == null && !playing) return;
         var point = (Vector2)Input.mousePosition;
         var rect = output.rectTransform;
         var canvas = output.canvas;
@@ -287,9 +297,21 @@ internal sealed class PreviewStage : IDisposable
             try
             {
                 idle.Sample(writer);
+                if (stock != null)
+                {
+                    if (frameSize == 0)
+                    {
+                        stock.Frame(stage.transform.position);
+                        frameSize = 1.04f;
+                    }
+                    Render(frameSize, .9f);
+                    output.enabled = true;
+                    return;
+                }
             }
             catch (Exception error) { FailIdle(error); }
         }
+        if (assets == null) return;
         if (!playing) chest.localRotation = rest * Quaternion.Euler(Mathf.Sin(now * 1.9f) * .85f, 0, 0);
         var (seconds, reset) = clock.Step(now);
         // Run after the final body pose and turntable rotation, before rendering.
@@ -315,13 +337,26 @@ internal sealed class PreviewStage : IDisposable
         }
         float extent = playing ? frameSize : 1.04f;
         float center = playing ? frameCenter : .9f;
+        Render(extent, center);
+        if (playing && firstFrame?.ElapsedMilliseconds >= 16)
+            Plugin.Logger.LogWarning($"[Idle preview] {idle.Profile.Slot} first frame took {firstFrame.ElapsedMilliseconds} ms");
+    }
+
+    private void Render(float extent, float center)
+    {
         camera.orthographicSize = extent / zoom;
         camera.transform.localPosition = new Vector3(0, center + .79f * extent * (1 - 1 / zoom), 3);
         stage.SetActive(true);
-        try { camera.Render(); }
-        finally { stage.SetActive(false); }
-        if (playing && firstFrame?.ElapsedMilliseconds >= 16)
-            Plugin.Logger.LogWarning($"[Idle preview] {idle.Profile.Slot} first frame took {firstFrame.ElapsedMilliseconds} ms");
+        try
+        {
+            stock?.Show(pivot.localRotation);
+            camera.Render();
+        }
+        finally
+        {
+            stock?.Hide();
+            stage.SetActive(false);
+        }
     }
 
     public void Dispose()

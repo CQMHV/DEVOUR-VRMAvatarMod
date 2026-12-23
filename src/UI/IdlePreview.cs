@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 
 namespace Devour.VRMAvatarMod.UI;
 
-// Sample only the authored idle on a transform-only skeleton. Never instantiate
+// Sample only the authored idle on a private skeleton. Never instantiate
 // a Bolt prefab or animate a live player. Manual time also runs in the pause menu.
 internal sealed class IdlePreview : IDisposable
 {
@@ -34,7 +34,7 @@ internal sealed class IdlePreview : IDisposable
 
     // Each MoveNext runs on Unity's main thread. No game objects are created
     // by a worker and the caller may dispose a partly prepared source.
-    internal IEnumerator<string> Prepare()
+    internal IEnumerator<string> Prepare(StockPreview stock)
     {
         var profile = Profile;
         var request = Resources.LoadAsync("BoltPrefabDatabase", Il2CppType.Of<PrefabDatabase>());
@@ -54,6 +54,7 @@ internal sealed class IdlePreview : IDisposable
         source = new GameObject("VRM pose source");
         source.SetActive(false);
         yield return "resolve clip";
+        var copies = stock == null ? null : new Dictionary<int, Transform> { [original.transform.GetInstanceID()] = source.transform };
         var parents = new Stack<(Transform Original, Transform Copy, int Next)>();
         parents.Push((original.transform, source.transform, 0));
         var slice = Stopwatch.StartNew();
@@ -67,12 +68,15 @@ internal sealed class IdlePreview : IDisposable
             node.localPosition = child.localPosition;
             node.localRotation = child.localRotation;
             node.localScale = child.localScale;
+            if (copies != null) copies.Add(child.GetInstanceID(), node);
             parents.Push((child, node, 0));
             if (slice.Elapsed.TotalMilliseconds < 2) continue;
             yield return "copy skeleton";
             slice.Restart();
         }
         yield return "copy skeleton";
+        if (stock != null)
+            foreach (var step in stock.Prepare(profile.Slot, original, copies)) yield return step;
         var animator = source.AddComponent<Animator>();
         animator.avatar = original.avatar;
         animator.applyRootMotion = false;
@@ -82,11 +86,14 @@ internal sealed class IdlePreview : IDisposable
         animator.Rebind();
         poseRoot = profile.Slot == Target.Zara ? source.transform.Find("HumanArmature") : source.transform;
         if (!poseRoot) throw new InvalidDataException("Missing human skeleton.");
-        if (profile.Slot == Target.Corpse)
-            (generated, humanScale) = CorpseRig.Build(original);
-        else humanScale = animator.humanScale;
-        if (!float.IsFinite(humanScale) || humanScale <= 0) throw new InvalidDataException("Invalid idle scale.");
-        reader = new PoseHandle(generated ? generated : animator.avatar, poseRoot);
+        if (stock == null)
+        {
+            if (profile.Slot == Target.Corpse)
+                (generated, humanScale) = CorpseRig.Build(original);
+            else humanScale = animator.humanScale;
+            if (!float.IsFinite(humanScale) || humanScale <= 0) throw new InvalidDataException("Invalid idle scale.");
+            reader = new PoseHandle(generated ? generated : animator.avatar, poseRoot);
+        }
         yield return "bind source";
         graph = PlayableGraph.Create("VRM idle");
         graph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
@@ -126,6 +133,7 @@ internal sealed class IdlePreview : IDisposable
         }
         else motion.SetTime(time);
         graph.Evaluate(0);
+        if (writer == null) return;
         var position = Vector3.zero;
         var rotation = Quaternion.identity;
         reader.Get(ref position, ref rotation, muscles);
