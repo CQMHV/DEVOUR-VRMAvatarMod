@@ -29,7 +29,7 @@ In **Mod Settings → VRM → Model manager**, choose Bosses, Minions or Offerin
 
 The Town ghosts and Slaughterhouse bone monsters share their respective choices with their purgatory variants. Bone monsters use an experimental Humanoid built from the prefab. The Carnival doll is the first supported offering. Loose heads and the head on the altar use the selected doll model’s head mesh. The headless body keeps its doll outfit. Map names follow the in-game map picker. Each specific target uses one representative idle, without attacks or scripted events. Original monsters and offerings are shown only in the in-game idle preview. Standing mode keeps them hidden.
 
-Guests follow the host unless they choose **Camera and rendering → Monster and offering models → Mine this round**. Returning to the lobby or disconnecting restores **Follow host**. Protocol 6 requires both players to update for player, monster and offering synchronization. The host sends defaults and overrides for the current scene.
+Guests follow the host unless they choose **Camera and rendering → Monster and offering models → Mine this round**. Returning to the lobby or disconnecting restores **Follow host**. Protocol 7 requires both players to update for player, monster and offering synchronization. The host sends defaults and overrides for the current scene.
 
 Only humanoid actors with matching local files are eligible. Material effects may differ. The network shares IDs only.
 
@@ -54,7 +54,7 @@ The **Depth fix** (深度修复) button in the VRM tab toggles the local depth f
 
 Use this build on the host and each participating client. Keep a local copy of each model you want to see. The host advertises a room-scoped capability in its Photon player properties. It contains a protocol version, channel number, room fingerprint and session nonce. Avatar IDs travel on a dedicated Photon Bolt stream. Model files, paths, names and voice are never sent by the mod.
 
-A client sends only after it recognizes the host's capability. The host relays a roster only to connections that have announced themselves on that stream. Remote avatars follow Bolt entity IDs. A missing model leaves the original visible. With an unmodified host or no matching Photon room information, only local replacement is available. Mixed rooms and voice still require the [live checklist](TESTING.md).
+A client sends only after it recognizes the host's capability. The host relays a roster only to connections that have announced themselves on that stream. Each confirmed connection has a room-local handle. Its selection survives idle periods and scene changes. A new character can reuse the selection after the game confirms its identity. Selecting the stock outfit or leaving the room clears the replacement. A missing model leaves the original visible. With an unmodified host or no matching Photon room information, only local replacement is available. Mixed rooms and voice still require the [live checklist](TESTING.md).
 
 Identical files share an automatic ID regardless of filename. For a fixed ID, give the model its own subfolder with an `avatar.json` file such as `{"id":"studio.robot","model":"Robot.vrm"}`. Use unique IDs without private information.
 

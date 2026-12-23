@@ -10,7 +10,7 @@ internal static class SyncTests
         const string id = "studio.test";
         var nonce = Guid.NewGuid();
         var beacon = AvatarProtocol.Beacon(5, "room", nonce);
-        check(!AvatarProtocol.TryBeacon("4" + beacon[1..], 5, "room", out _), "reject previous protocol");
+        check(!AvatarProtocol.TryBeacon("6" + beacon[1..], 5, "room", out _), "reject previous protocol");
         var host = new AvatarProtocol(true, nonce);
         var packets = new List<(nint To, byte[] Data)>();
         void Send(nint to, byte[] data) => packets.Add((to, data));
@@ -51,9 +51,12 @@ internal static class SyncTests
         check(room.Model(102) == id && guest.Model(102) == id, "client source without controller");
         scene.Clear();
         Step(3);
+        var waiting = guest.Appearances.Single(p => p.Handle != 0);
+        check(waiting.Entity == 0 && waiting.Model == id, "no entity does not mean stock");
         check(room.MemberCount == 1 && guest.ModelCount == 0, "scene unload retains subscription");
         scene[202] = AvatarProtocol.ResolvePeer(true, 0, 7, live);
         Step(4);
+        check(guest.Appearances.Single(p => p.Handle == waiting.Handle).Entity == 202, "same room handle across scenes");
         check(room.Model(202) == id && guest.Model(102) == null, "host-owned player uses game connection");
         scene[203] = 11;
         Step(5);
@@ -107,10 +110,17 @@ internal static class SyncTests
         serverRoom.HostTick(expandedPeers, expandedActors, large, new(large, large, all, large), 1, Send);
         check(packets.Count == 7 && expandedPeers.SetEquals(packets.Select(p => p.To)), "all seven guests receive roster");
         var full = packets[0].Data;
+        var duplicate = full.ToArray();
+        Array.Copy(full, 30, duplicate, 30 + 109, 4);
+        check(!clientRoom.Receive(80, duplicate, 1), "duplicate room handle rejected");
+        Array.Copy(full, 30 + 109, duplicate, 30 + 109, 4);
+        Array.Copy(full, 34, duplicate, 34 + 109, 8);
+        check(!clientRoom.Receive(80, duplicate, 1), "duplicate entity rejected");
         check(full.Length == AvatarProtocol.MaxBytes && clientRoom.Receive(80, full, 1), "max roster with all overrides");
         check(clientRoom.Monsters.Offering == large && clientRoom.Monsters.Boss == large && clientRoom.Monsters.Demon == large && clientRoom.Monsters.Overrides.Count == all.Count && clientRoom.ModelCount == 8 &&
             expandedActors.Keys.All(entity => clientRoom.Model(entity) == large), "complete eight-player roster");
         packets.Clear();
+        foreach (var departed in expandedPeers.Except(connected)) serverRoom.Forget(departed);
         serverRoom.HostTick(connected, actors, large, theirs, 2, Send);
         var change = packets[0].Data;
         check(!clientRoom.Receive(81, change, 2) && !serverRoom.Receive(11, change, 2), "only host selects monsters");
@@ -140,12 +150,12 @@ internal static class SyncTests
             clientRoom.Monsters.Resolve(Target.Anna) == "host.boss", "per-enemy policy over Bolt");
         check(policy.Choose(specific, current).Resolve(Target.Molly) == "other.map", "personal overrides are independent");
         clientRoom.ClientTick(80, large, 17, Send);
-        check(clientRoom.Monsters == default, "timeout clears monsters");
+        check(clientRoom.Monsters.Resolve(Target.Ghost) == "town.ghost", "host policy survives an idle room");
         packets.Clear();
         var initial = AvatarProtocol.Connect(null, beacon, 5, "room", 80, id, 0, Send);
         check(initial != null && packets.Count == 1, "supported server gets one opt-in");
         packets.Clear();
-        check(AvatarProtocol.Connect(initial, null, 5, "room", 80, id, 10, Send) == null &&
+        check(AvatarProtocol.Connect(initial, null, 5, "room", 80, id, 10, Send) == initial &&
             packets.Count == 0, "vanished beacon blocks heartbeat");
         check(AvatarProtocol.Connect(initial, beacon, 5, "new-room", 80, id, 11, Send) == null &&
             packets.Count == 0, "cached property from prior room ignored");
@@ -206,6 +216,7 @@ internal static class SyncTests
         host.Forget(22);
         Relay(5);
         check(host.Model(103) == null && packets.All(p => p.To == 11), "disconnect clears subscription and selection");
+        host.Forget(11);
         connected.Remove(11);
         Relay(6);
         connected.Add(11);
@@ -224,9 +235,15 @@ internal static class SyncTests
         Relay(13);
         check(host.Model(122) == id && host.Model(102) == null, "new scene changes entity");
         Relay(22);
-        check(packets.Count == 0 && host.Model(122) == null, "expired guest removed");
-        rejoined.ClientTick(91, id, 26, Send);
-        check(rejoined.Model(101) == null, "expired server cleared");
+        check(packets.Count == 1 && host.Model(122) == id, "quiet guest remains subscribed");
+        connected.Remove(11);
+        Relay(120);
+        check(host.Model(122) == id && packets.Count == 0, "temporary lookup failure suspends only delivery");
+        connected.Add(11);
+        Relay(121);
+        check(packets.Count == 1 && rejoined.Receive(91, packets.Single().Data, 121), "link resumes with complete roster");
+        rejoined.ClientTick(91, id, 600, Send);
+        check(rejoined.Model(101) == id && rejoined.Model(122) == id, "long host stall preserves both selections");
         rejoined.Forget(91);
         check(!rejoined.Receive(91, first.Data, 27), "disconnect rejects old server");
     }

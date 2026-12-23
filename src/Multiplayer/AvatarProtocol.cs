@@ -8,22 +8,27 @@ namespace Devour.VRMAvatarMod.Multiplayer;
 // it is not a credential. A client packet has no field for claiming a character.
 internal sealed partial class AvatarProtocol(bool host, Guid session)
 {
-    public const string Channel = "Devour.VRM.6";
+    public const string Channel = "Devour.VRM.7";
     // Three category defaults followed by sparse slot/ID pairs. Empty override means stock.
-    public static readonly int MaxBytes = 29 + 1 + MaxPlayers * (8 + 1 + 96) + 3 * (1 + 96) + 1 +
+    public static readonly int MaxBytes = 29 + 1 + MaxPlayers * (4 + 8 + 1 + 96) + 3 * (1 + 96) + 1 +
         MonsterOutfits.Individuals.Length * (2 + 96);
-    private const int MaxPlayers = 8;
-    private const float Interval = 4, Timeout = 13;
-    private const uint Magic = 0x064D5256;
+    internal const int MaxPlayers = 8;
+    private const float Interval = 4;
+    private const uint Magic = 0x074D5256;
     private readonly Dictionary<nint, Member> members = new();
-    private readonly Dictionary<ulong, string> models = new();
-    private ulong sequence;
+    // Room-local handles are never reused, even when Bolt recycles a connection number.
+    internal readonly record struct Appearance(uint Handle, ulong Entity, string Model);
+    private readonly Dictionary<uint, Appearance> roster = new();
+    private uint nextHandle;
+    public IEnumerable<Appearance> Appearances => roster.Values;
+    private ulong rosterSequence;
     private nint server;
     private byte[] last;
     private float next;
     public MonsterOutfits Monsters { get; private set; }
     public int MemberCount => members.Count;
-    public int ModelCount => models.Count;
+    public int ModelCount => roster.Values.Count(p => p.Entity != 0 && p.Model.Length != 0);
+    public ulong ReceivedRoster { get; private set; }
 
     public bool Host => host;
     public Guid Session => session;
@@ -32,14 +37,14 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
     {
         public uint ConnectionId;
         public ulong RosterSequence, SpringSequence;
-        public float Seen;
+        public uint Handle;
         public string Selection;
         public byte[] Last;
         public float Next;
     }
 
     public static string Beacon(int channel, string scope, Guid nonce) =>
-        FormattableString.Invariant($"6:{channel}:{scope}:{nonce:N}");
+        FormattableString.Invariant($"7:{channel}:{scope}:{nonce:N}");
 
     public static bool TryBeacon(string text, int channel, string scope, out Guid nonce)
     {
@@ -49,10 +54,14 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
             text == Beacon(channel, scope, nonce);
     }
 
+    public bool IsServerLink(nint peer) => !host && server != 0 && server == peer;
+
     public static AvatarProtocol Connect(AvatarProtocol current, string marker, int channel, string scope,
         nint server, string active, float now, Action<nint, byte[]> send)
     {
-        if (server == 0 || !TryBeacon(marker, channel, scope, out var nonce)) return null;
+        if (server == 0) return current;
+        if (marker == null && current?.IsServerLink(server) == true) return current;
+        if (!TryBeacon(marker, channel, scope, out var nonce)) return null;
         var client = current is { Host: false } && current.Session == nonce && current.server == server
             ? current : new AvatarProtocol(false, nonce);
         client.ClientTick(server, active, now, send);
@@ -61,18 +70,28 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
 
     public void Forget(nint peer)
     {
-        members.Remove(peer);
+        if (members.Remove(peer, out var member) && host)
+        {
+            roster.Remove(member.Handle);
+            ReceivedRoster++;
+        }
         DropSprings(peer);
         if (!host && peer == server)
         {
             server = 0;
             last = null;
-            models.Clear();
+            roster.Clear();
             Monsters = default;
         }
     }
 
-    public string Model(ulong entity) => models.GetValueOrDefault(entity);
+    public string Model(ulong entity)
+    {
+        if (entity != 0)
+            foreach (var player in roster.Values)
+                if (player.Entity == entity && player.Model.Length != 0) return player.Model;
+        return null;
+    }
 
     // Byte lengths are bounded before allocating or looking up a local model.
     private static string ReadId(BinaryReader input)
@@ -113,19 +132,25 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
                 var id = ReadId(input);
                 if (id == null || stream.Position != stream.Length ||
                     (existing == null && members.Count >= MaxPlayers - 1)) return false;
+                if (existing == null) accepted.Handle = checked(++nextHandle);
+                if (accepted.Selection != id) ReceivedRoster++;
                 accepted.Selection = id;
             }
             else
             {
                 int count = input.ReadByte();
-                if (count > MaxPlayers) return false;
-                var snapshot = new Dictionary<ulong, string>();
+                if (count is 0 or > MaxPlayers) return false;
+                var snapshot = new Dictionary<uint, Appearance>();
+                var entities = new HashSet<ulong>();
                 for (int i = 0; i < count; i++)
                 {
+                    uint handle = input.ReadUInt32();
                     ulong entity = input.ReadUInt64();
                     var id = ReadId(input);
-                    if (entity == 0 || string.IsNullOrEmpty(id) || !snapshot.TryAdd(entity, id)) return false;
+                    if (id == null || (entity != 0 && !entities.Add(entity)) ||
+                        !snapshot.TryAdd(handle, new(handle, entity, id))) return false;
                 }
+                if (!snapshot.ContainsKey(0)) return false;
                 var boss = ReadId(input);
                 var demon = ReadId(input);
                 var offering = ReadId(input);
@@ -142,19 +167,17 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
                 }
                 if (stream.Position != stream.Length) return false;
                 Monsters = new(boss, demon, overrides, offering);
-                models.Clear();
-                foreach (var pair in snapshot) models.Add(pair.Key, pair.Value);
+                roster.Clear();
+                foreach (var pair in snapshot) roster.Add(pair.Key, pair.Value);
+                ReceivedRoster = number;
             }
             accepted.ConnectionId = connectionId;
             accepted.RosterSequence = number;
-            accepted.Seen = now;
             members[sender] = accepted;
             return true;
         }
         catch (EndOfStreamException) { return false; }
     }
-
-    private byte[] Frame(byte type, byte[] payload) => Frame(type, payload, ++sequence);
 
     private byte[] Frame(byte type, byte[] payload, ulong number)
     {
@@ -174,14 +197,9 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
         if (connection != server) Forget(server);
         server = connection;
         if (server == 0) return;
-        if (members.TryGetValue(server, out var state) && now - state.Seen >= Timeout)
-        {
-            models.Clear();
-            Monsters = default;
-        }
         byte[] id = Encoding.ASCII.GetBytes(ModelChecks.IsModelId(active) ? active : "");
         if (last != null && last.AsSpan().SequenceEqual(id) && now < next) return;
-        send(server, Frame(1, [(byte)id.Length, .. id]));
+        send(server, Frame(1, [(byte)id.Length, .. id], ++rosterSequence));
         last = id;
         next = now + Interval;
     }
@@ -207,24 +225,29 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
         string active, MonsterOutfits outfits, float now, Action<nint, byte[]> send)
     {
         if (!host) return;
-        foreach (var key in members.Keys.ToArray())
-            if (!connected.Contains(key) || now - members[key].Seen >= Timeout) Forget(key);
-        models.Clear();
-        foreach (var (entity, peer) in actors.OrderBy(p => p.Key))
+        // A missed lookup only suspends delivery. DisconnectedInvoke owns removal.
+        void Assign(uint handle, nint peer, string selection)
         {
-            if (peer != 0 && actors.Values.Count(value => value == peer) != 1) continue;
-            string id = peer == 0 ? active : members.GetValueOrDefault(peer)?.Selection;
-            if (entity != 0 && ModelChecks.IsModelId(id) && models.Count < MaxPlayers)
-                models.Add(entity, id);
+            ulong entity = 0;
+            foreach (var pair in actors)
+            {
+                if (pair.Value != peer || pair.Key == 0) continue;
+                if (entity != 0) { entity = 0; break; }
+                entity = pair.Key;
+            }
+            roster[handle] = new(handle, entity, ModelChecks.IsModelId(selection) ? selection : "");
         }
+        Assign(0, 0, active);
+        foreach (var (peer, member) in members) Assign(member.Handle, peer, member.Selection);
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
-        writer.Write((byte)models.Count);
-        foreach (var (entity, id) in models)
+        writer.Write((byte)roster.Count);
+        foreach (var player in roster.Values.OrderBy(p => p.Handle))
         {
-            writer.Write(entity);
-            writer.Write((byte)id.Length);
-            writer.Write(Encoding.ASCII.GetBytes(id));
+            writer.Write(player.Handle);
+            writer.Write(player.Entity);
+            writer.Write((byte)player.Model.Length);
+            writer.Write(Encoding.ASCII.GetBytes(player.Model));
         }
         Monsters = outfits;
         foreach (string choice in new[] { outfits.Boss, outfits.Demon, outfits.Offering })
@@ -247,8 +270,9 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
         byte[] payload = stream.ToArray();
         foreach (var (key, member) in members)
         {
+            if (!connected.Contains(key)) { member.Last = null; continue; }
             if (member.Last != null && member.Last.AsSpan().SequenceEqual(payload) && now < member.Next) continue;
-            send(key, Frame(2, payload));
+            send(key, Frame(2, payload, ++rosterSequence));
             member.Last = payload;
             member.Next = now + Interval;
         }

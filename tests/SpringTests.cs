@@ -205,7 +205,7 @@ internal static class SpringTests
             QueueRoster();
             Tick();
             foreach (var pair in rosters) Deliver(pair.Key, pair.Value);
-            check(a.Model(102) == "model.b" && host.Model(101) == "model.a", "reordering across timeout keeps both models");
+            check(a.Model(102) == "model.b" && host.Model(101) == "model.a", "independent spring and roster sequences keep both models");
         }
         UnityEngine.Time.unscaledTime = now;
         Mouse(200, true, true, shared: a);

@@ -25,6 +25,7 @@ internal sealed partial class AvatarProtocol
         internal int Received;
     }
     private Snapshot incoming;
+    private ulong springSequence;
     private const float DragInterval = 1f / 12;
     private readonly List<Grip> grips = new();
     private readonly List<(nint Peer, float Time)> owners = new();
@@ -180,7 +181,7 @@ internal sealed partial class AvatarProtocol
         if (g.Action != GripAction.Drag)
             pending.Add((g, now + 1.5f));
         Predict(now, false);
-        send(server, 0, Frame(3, bytes.ToArray()));
+        send(server, 0, Frame(3, bytes.ToArray(), ++springSequence));
     }
 
     public void LobbyTick(bool active, float now, Action<nint, uint, byte[]> send)
@@ -205,7 +206,7 @@ internal sealed partial class AvatarProtocol
         refresh = now + 1.5f;
         dirty = false;
         if (members.Count == 0) return;
-        ulong number = ++sequence;
+        ulong number = ++springSequence;
         // An empty snapshot is still a message: it releases the last grip.
         for (int offset = 0; offset < Math.Max(1, grips.Count); offset += PerPage)
         {

@@ -93,7 +93,13 @@ internal static class BoltChannel
 
     private static void Disconnected(BoltConnection __0)
     {
-        try { if (__0 != null) sync?.Forget(__0.Pointer); }
+        try
+        {
+            if (__0 == null || sync == null) return;
+            bool left = sync.IsServerLink(__0.Pointer);
+            sync.Forget(__0.Pointer);
+            if (left) sync = null;
+        }
         catch (Exception error) { Warn(error); }
     }
 
@@ -122,15 +128,13 @@ internal static class BoltChannel
         if (channel == null) return null;
         var poller = PhotonPoller._instance;
         var client = poller ? poller.LoadBalancerClient : null;
-        if (client == null || !client.InRoom) return null;
+        if (client == null || !client.InRoom) return sync;
         var room = client.CurrentRoom;
         var local = client.LocalPlayer;
-        if (room == null || local == null || string.IsNullOrEmpty(room.Name)) return null;
+        if (room == null || local == null || string.IsNullOrEmpty(room.Name)) return sync;
         int master = room.MasterClientId;
         bool host = BoltNetwork.IsServer;
-        if (master <= 0 || host != (local.ActorNumber == master)) return null;
-        var owner = room.GetPlayer(master, false);
-        if (owner == null || owner.IsInactive) return null;
+        if (master <= 0) return sync;
         string context = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(room.Name + "/" + master)));
         if (scope != context || sync?.Host != host)
@@ -139,6 +143,9 @@ internal static class BoltChannel
             sync = null;
             retry = 0;
         }
+        if (host != (local.ActorNumber == master)) return sync;
+        var owner = room.GetPlayer(master, false);
+        if (owner == null || owner.IsInactive) return sync;
         string marker = owner.CustomProperties?[Key]?.ToString();
         if (host)
         {
@@ -179,12 +186,14 @@ internal static class BoltChannel
             if (sync.Host)
             {
                 var live = new Dictionary<uint, nint>();
-                foreach (var (peer, connectionId) in sync.Subscribers())
+                foreach (var (peer, connectionId) in sync.Subscribers().ToArray())
                 {
-                    if (!BoltNetwork.FindConnection(connectionId, out var link) ||
-                        link == null || link.Pointer != peer) continue;
-                    links.Add(peer, link);
-                    live.Add(connectionId, peer);
+                    if (BoltNetwork.FindConnection(connectionId, out var link) && link != null)
+                    {
+                        if (link.Pointer != peer) { sync.Forget(peer); continue; }
+                        links.Add(peer, link);
+                    }
+                    live[connectionId] = peer;
                 }
 
                 var actors = new Dictionary<ulong, nint>();
@@ -195,16 +204,17 @@ internal static class BoltChannel
                     if (!entity || !entity.IsAttached) continue;
                     ulong id = entity.NetworkId.PackedValue;
                     if (id == 0) continue;
-                    if (player == local)
+                    if (player == local || entity.HasControl)
                     {
                         actors[id] = 0;
                         continue;
                     }
 
                     bool owned = entity.IsOwner;
-                    nint source = owned ? IntPtr.Zero : entity.Source?.Pointer ?? IntPtr.Zero;
-                    int stateId = owned && local ? player.state?.ConnectionId ?? 0 : 0;
-                    nint peer = AvatarProtocol.ResolvePeer(owned, source, stateId, live);
+                    var controller = owned ? entity.Controller : entity.Source;
+                    int stateId = owned && controller == null ? player.state?.ConnectionId ?? 0 : 0;
+                    nint peer = AvatarProtocol.ResolvePeer(owned && controller == null,
+                        controller?.Pointer ?? IntPtr.Zero, stateId, live);
                     if (peer == 0) continue;
                     actors[id] = peer;
                 }
@@ -215,7 +225,7 @@ internal static class BoltChannel
         catch (Exception error)
         {
             Warn(error);
-            return sync = null;
+            return sync;
         }
     }
 }
