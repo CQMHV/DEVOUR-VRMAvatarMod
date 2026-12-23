@@ -21,6 +21,11 @@ namespace UnityEngine
     }
     internal class GameObject : Object
     {
+        private Transform root;
+        public Transform transform => root ??= new();
+        public Behaviour Component { get; set; }
+        public T GetComponent<T>() where T : class => Component as T;
+        public T GetComponentInParent<T>() where T : class => Component as T;
         public bool activeInHierarchy = true;
         public bool activeSelf => activeInHierarchy;
         public void SetActive(bool value) => activeInHierarchy = value;
@@ -39,7 +44,7 @@ namespace UnityEngine
     }
     internal class Transform : Behaviour
     {
-        public Quaternion rotation => default;
+        public Quaternion rotation { get; set; }
         public Vector3 localPosition { get; set; }
         public Vector3 position
         {
@@ -149,6 +154,7 @@ internal class CharacterLoader : Behaviour
 internal class CutsceneCharacterLoader : Behaviour { public Transform transform = new() { Owner = new() }; }
 internal class KnockoutRagdoll : Behaviour
 {
+    public GameObject ragdollCamera;
     public Animator animator = new();
     public SkinnedMeshRenderer[] renderers = [new()];
 }
@@ -161,7 +167,7 @@ internal class SurvivalAzazelBehaviour : Behaviour
     public SkinnedMeshRenderer[] bodyRenderers = [new()], eyesRenderers = [];
 }
 internal class AzazelSamBehaviour : SurvivalAzazelBehaviour { }
-internal class AzazelNathanBehaviour : SurvivalAzazelBehaviour { }
+internal class AzazelNathanBehaviour : SurvivalAzazelBehaviour { public GameObject dropPlayerCamera; }
 internal class AzazelAprilBehaviour : SurvivalAzazelBehaviour { }
 internal class AzazelKaiBehaviour : SurvivalAzazelBehaviour { }
 internal class AzazelZaraBehaviour : SurvivalAzazelBehaviour
@@ -191,7 +197,15 @@ internal class JumpScare : Behaviour { }
 internal class Survival : Behaviour
 {
     public Light m_EmoteLight { get; set; }
+    public GameObject m_Azazel;
     public GameObject m_activeEnding { get; set; }
+    public GameObject m_failEnding1, m_failEnding2, m_failEnding3, m_winEnding, m_winEndingDialogue;
+    public bool m_startingToPlayFailEnding;
+    public Camera m_endingCamera;
+    public UnityEngine.Playables.PlayableDirector m_IntroDirector;
+    public ManorDeadRealmTrigger ManorDeadRealmTrigger;
+    public bool Scare;
+    public bool IsJumpScarePlaying() => Scare;
     public bool m_endingPlaying => m_activeEnding;
     public JumpScare[] azazelJumpScares = [], crawlerJumpScares = [], hidingJumpScares = [];
     public Survival m_AnnaIntro { get; set; }
@@ -219,6 +233,7 @@ namespace Devour.VRMAvatarMod
         public static class NightFill { public static float Value = .08f; }
         internal class TestLogger
         {
+            public void LogInfo(string message) { }
             public void LogWarning(string message) { }
             public void LogError(Exception error) => throw new Exception("Unexpected camera error", error);
         }

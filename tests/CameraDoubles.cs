@@ -40,16 +40,32 @@ namespace UnityEngine
         }
     }
 
-    internal readonly struct Quaternion
+    internal readonly record struct Quaternion(Vector3 eulerAngles)
     {
-        public static Vector3 operator *(Quaternion rotation, Vector3 direction) => direction;
+        public static Quaternion Euler(float x, float y, float z) => new(new(x,y,z));
+        public static Vector3 operator *(Quaternion rotation, Vector3 direction)
+        {
+            float yaw = rotation.eulerAngles.y * MathF.PI / 180;
+            float pitch = rotation.eulerAngles.x * MathF.PI / 180;
+            float z = direction.y * MathF.Sin(pitch) + direction.z * MathF.Cos(pitch);
+            return new(direction.x * MathF.Cos(yaw) + z * MathF.Sin(yaw),
+                direction.y * MathF.Cos(pitch) - direction.z * MathF.Sin(pitch),
+                z * MathF.Cos(yaw) - direction.x * MathF.Sin(yaw));
+        }
     }
     internal static class Mathf
     {
         public static float Min(float x, float y) => Math.Min(x, y);
     }
+    internal record struct Ray(Vector3 Origin, Vector3 Direction);
     internal sealed class Collider : Object
     {
+        public float Surface;
+        public bool Raycast(Ray ray, out RaycastHit hit, float length)
+        {
+            hit = new(this, Surface);
+            return Surface > 0 && Surface <= length;
+        }
         public Transform transform = new();
         public Behaviour ParentActor;
         public T GetComponentInParent<T>() where T : class => ParentActor as T;

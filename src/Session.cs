@@ -23,7 +23,6 @@ internal sealed class Session : IDisposable
     public ModelAssets Current => assets;
     private AvatarView view;
     private CharacterLoader player, matchPlayer;
-    private Camera camera;
     private ThirdPerson thirdPerson;
     private bool lobby, pointerWarning;
     internal bool WardrobeOpen { get; set; }
@@ -191,6 +190,56 @@ internal sealed class Session : IDisposable
         settings.Update();
     }
 
+    private static bool Usable(Camera shot) => shot && shot.isActiveAndEnabled && !shot.stereoEnabled &&
+        !shot.orthographic && !shot.targetTexture && shot.cameraType == CameraType.Game &&
+        (shot.cullingMask & ~(1 << 5)) != 0;
+
+    private readonly record struct Shot(Camera Camera, ViewContext Context, bool Orbit, Transform Pivot, bool Body)
+    {
+        internal bool Ready => !Context.Cinematic && (Camera || Context.Orbit || Body);
+    }
+
+    // LateUpdate supplies input once. The render callback validates the actual
+    // camera again after the director has had a chance to switch it.
+    private Shot CurrentShot()
+    {
+        if (lobby || !player || !player.behaviour) return default;
+        var local = player.behaviour;
+        var game = local.m_Survival;
+        var doll = SceneBodies.CarriedBody(player);
+        var shot = Camera.main;
+        if (doll && doll.ragdollCamera && doll.ragdollCamera.activeInHierarchy)
+        {
+            var carried = doll.ragdollCamera.GetComponentInChildren<Camera>();
+            if (Usable(carried)) shot = carried;
+        }
+        var drop = ViewContext.DropCamera(game);
+        if (drop && drop.activeInHierarchy)
+        {
+            var execution = drop.GetComponent<Camera>();
+            if (Usable(execution)) shot = execution;
+        }
+        if (!Usable(shot)) shot = game && Usable(game.m_mainCamera) ? game.m_mainCamera : null;
+        if (shot && shot.GetComponentInParent<GameUI>()) return default;
+        var context = ViewContext.Resolve(shot, game, local);
+        if (context.Cinematic) return new(null, context, false, null, false);
+        bool detached = !local.cameraController || !local.cameraController.isActiveAndEnabled;
+        bool orbit = context.Orbit || doll || IsEmoting || detached;
+        // An execution set can be far from the physical player. Use its camera
+        // pivot, never the hips of the hidden network player.
+        Transform pivot = doll && shot && shot.gameObject == doll.ragdollCamera ? doll.spine :
+            context.Staged || context.Kind == ShotKind.Attack ? null : player.hipsTransform;
+        return new(shot, context, orbit, pivot, doll);
+    }
+
+    private ViewContext? RenderContext(Camera actual, bool switched)
+    {
+        if (!Usable(actual) || lobby || !player || !player.behaviour) return null;
+        var local = player.behaviour;
+        var context = ViewContext.Resolve(actual, local.m_Survival, local);
+        return !switched || context.Staged ? context : null;
+    }
+
     private void UpdateCameraKeys()
     {
         bool switchView = Input.GetKeyDown(KeyCode.F5);
@@ -200,7 +249,8 @@ internal sealed class Session : IDisposable
         if (!switchView && !tab && wheel == 0 && !FacingLock.Active) return;
         var local = player ? player.behaviour : null;
         var ui = local ? local.gameUI : null;
-        if (!Application.isFocused || !ui || !LocalView.CanSwitch(lobby, view != null, camera && camera.isActiveAndEnabled,
+        var shot = CurrentShot();
+        if (!Application.isFocused || !ui || !LocalView.CanSwitch(lobby, view != null, shot.Ready,
             WardrobeOpen || ui.UIOpen() || ui.EmotesIsOpen() || ui.isVoteActive))
         {
             FacingLock.Clear();
@@ -208,8 +258,7 @@ internal sealed class Session : IDisposable
         }
         if (switchView) Plugin.UseThirdPerson.Value = !Plugin.UseThirdPerson.Value;
         if (!tab && wheel == 0 && !FacingLock.Active) return;
-        if (!Plugin.UseThirdPerson.Value || IsEmoting || !local.isActiveAndEnabled || local.jumpScareActive ||
-            local.IsBeingCarried() || local.IsBeingKnockedOut() || local.IsCrawling())
+        if (!Plugin.UseThirdPerson.Value)
         {
             FacingLock.Clear();
             return;
@@ -217,6 +266,11 @@ internal sealed class Session : IDisposable
 
         if (wheel != 0)
             Plugin.CameraDistance.Value = ThirdPerson.Zoom(Plugin.CameraDistance.Value, wheel);
+        if (shot.Orbit || !local.isActiveAndEnabled)
+        {
+            FacingLock.Clear();
+            return;
+        }
         if (!tab && !FacingLock.Active) return;
         var input = local.devourInput;
         var handler = local.locomotionHandler;
@@ -239,14 +293,18 @@ internal sealed class Session : IDisposable
             SceneBodies.Clear();
         }
         // An emote camera may have no gameplay controller. Keep the previously
-        // identified character and gameplay camera until the emote releases them.
+        // identified character until the emote releases it.
         var current = player;
         if (!IsEmoting)
         {
-            camera = lobby ? null : Camera.main;
+            var camera = lobby ? null : Camera.main;
             var controller = camera && !camera.stereoEnabled ? camera.GetComponent<CameraController>() : null;
             var local = lobby ? menu.m_SurvivalPlayer : controller && controller.isActiveAndEnabled ? controller.Character : null;
             current = local ? local.GetComponent<CharacterLoader>() : null;
+            if (!lobby && matchPlayer && matchPlayer.entity && matchPlayer.entity.IsAttached &&
+                matchPlayer.behaviour && matchPlayer.behaviour.m_Survival &&
+                (!current || matchPlayer.behaviour.jumpScareActive || matchPlayer.behaviour.IsBeingCarried()))
+                current = matchPlayer;
         }
         if (player != current)
         {
@@ -311,17 +369,25 @@ internal sealed class Session : IDisposable
         {
             bool emote = IsEmoting;
             bool requested = Plugin.UseThirdPerson.Value && view != null;
-            var mode = LocalView.Select(lobby, player, emote, requested, camera && camera.isActiveAndEnabled);
-            if (!mode.OffsetCamera) FacingLock.Clear();
-            if (mode.OffsetCamera) thirdPerson ??= new ThirdPerson();
-            else if (thirdPerson != null && (!requested || lobby || !player || !camera))
+            var shot = requested ? CurrentShot() : default;
+            var mode = LocalView.Select(lobby, player, emote, requested, shot.Ready);
+            if (!mode.OffsetCamera || shot.Orbit) FacingLock.Clear();
+            if (mode.OffsetCamera) thirdPerson ??= new ThirdPerson(RenderContext);
+            else if (thirdPerson != null && (!requested || lobby || !player))
             {
                 thirdPerson.Dispose();
                 thirdPerson = null;
             }
-            thirdPerson?.Prepare(mode.OffsetCamera ? camera : null, player ? player.transform : null, view);
+            bool look = mode.OffsetCamera && shot.Orbit && Application.isFocused && !WardrobeOpen;
+            if (look)
+            {
+                var ui = player.behaviour.gameUI;
+                look = ui && !ui.UIOpen() && !ui.EmotesIsOpen() && !ui.isVoteActive;
+            }
+            thirdPerson?.Prepare(mode.OffsetCamera ? shot.Camera : null, player ? player.transform : null, view,
+                shot.Orbit, shot.Pivot, look ? Input.GetAxisRaw("Mouse X") : 0, look ? Input.GetAxisRaw("Mouse Y") : 0);
             assets?.SetNightFill(!lobby && mode.Show);
-            view?.Animate(mode.Show);
+            view?.Animate(mode.Show && !shot.Body);
             if (emote != wasEmoting)
             {
                 wasEmoting = emote;

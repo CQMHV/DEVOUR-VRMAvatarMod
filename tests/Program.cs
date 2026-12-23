@@ -70,14 +70,15 @@ try
         var normal = new LocalView(thirdPerson, thirdPerson);
         Require(LocalView.Select(false, true, false, thirdPerson, true) == normal, "normal camera");
         foreach (bool camera in new[] { false, true })
-            Require(LocalView.Select(false, true, true, thirdPerson, camera) == new LocalView(true, false),
-                "stock emote owns camera and displays avatar");
+            Require(LocalView.Select(false, true, true, thirdPerson, camera) == new LocalView(true, thirdPerson && camera),
+                "emotes keep native framing unless F5 is active");
         Require(LocalView.Select(false, true, false, thirdPerson, true) == normal, "return from emote");
         Require(LocalView.Select(false, true, false, !thirdPerson, true) == new LocalView(!thirdPerson, !thirdPerson), "third person changed during emote");
         Require(LocalView.Select(false, false, true, thirdPerson, true) == default, "lost character");
         Require(LocalView.Select(false, true, false, thirdPerson, false) == default, "inactive gameplay camera");
         Require(LocalView.Select(true, true, false, thirdPerson, false) == new LocalView(true, false), "lobby unchanged");
     }
+    ViewTests.Run(Require);
     (nint State, int Connection)[] players = [(11, 0), (12, 7), (13, 8)];
     Require(BodyIdentity.Match(players, 12, 7) == 1, "scene exact state");
     Require(BodyIdentity.Match(players, 22, 8) == 2, "scene recreated state");

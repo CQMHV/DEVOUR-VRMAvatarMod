@@ -10,8 +10,7 @@ internal readonly record struct LocalView(bool Show, bool OffsetCamera)
     {
         if (lobby) return new(true, false);
         if (!hasPlayer) return default;
-        // DEVOUR owns the camera during emotes, including in third person.
-        if (emote) return new(true, false);
+        if (emote && !(thirdPerson && cameraReady)) return new(true, false);
         return thirdPerson && cameraReady ? new(true, true) : default;
     }
 }

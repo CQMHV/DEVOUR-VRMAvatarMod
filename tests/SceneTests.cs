@@ -254,6 +254,8 @@ internal static class SceneTests
         expect(BodyCount == 1 && !doll.animator.Visible, "spectator waits for remote selection");
         SceneBodies.Remember(peer, model);
         until(() => doll.animator.Visible, Tick);
+        expect(SceneBodies.CarriedBody(peer) == doll && !SceneBodies.CarriedBody(new CharacterLoader()),
+            "camera only follows the actual victim");
         Hook("Grab", carrier, peer.entity);
         Knockout(carrier, peer);
         Tick();

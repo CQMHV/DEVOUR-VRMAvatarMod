@@ -136,6 +136,16 @@ internal static class SceneBodies
         if (bodies.Remove(key, out var body)) body.Dispose();
     }
 
+    // A carried player can be rendered by a different rig than the network character.
+    internal static KnockoutRagdoll CarriedBody(CharacterLoader local)
+    {
+        if (local && local.entity && local.entity.IsAttached)
+            foreach (var body in bodies.Values)
+                if (body.ForVictim(local.entity) is { } doll && doll && doll.gameObject.activeInHierarchy)
+                    return doll;
+        return null;
+    }
+
     public static void Animate()
     {
         if (bodies.Count == 0) return;
@@ -175,6 +185,9 @@ internal static class SceneBodies
         private ModelAssets assets;
         private Animator rig;
         private SkinnedMeshRenderer[] skins;
+
+        public KnockoutRagdoll ForVictim(BoltEntity local) =>
+            victim == local && enemy ? (enemy.knockoutRagdoll ? enemy.knockoutRagdoll : doll) : null;
 
         public bool SameGrab(SurvivalAzazelBehaviour owner, BoltEntity player) =>
             enemy == owner && victim == player;

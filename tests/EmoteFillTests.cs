@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+using Devour;
 using Devour.VRMAvatarMod.Rendering;
 using Devour.VRMAvatarMod;
 using UnityEngine;
@@ -69,7 +70,7 @@ internal static class EmoteFillTests
         foreach (bool thirdPerson in new[] { true, false })
         {
             var mode = LocalView.Select(false, true, true, thirdPerson, true);
-            check(mode.Show && !mode.OffsetCamera, "native emote owns camera even when third person changes");
+            check(mode.Show && mode.OffsetCamera == thirdPerson, "emote respects F5 without changing native light");
             Begin(3);
             fill.Restore();
             check(light.isActiveAndEnabled && light.transform.localPosition == initial &&
@@ -105,7 +106,13 @@ internal static class EmoteFillTests
         var owner = new Transform();
         var rig = new Animator { Visible = true };
         using var view = new AvatarView(rig, [], null);
-        using (var thirdPerson = new ThirdPerson())
+        bool staged = false;
+        ViewContext? Classify(Camera camera, bool switched)
+        {
+            if (switched && (!staged || camera != other)) return null;
+            return ViewContext.Resolve(camera, scene, null);
+        }
+        using (var thirdPerson = new ThirdPerson(Classify))
         {
             thirdPerson.Prepare(main, owner, view);
             Camera.onPreCull.Invoke(other);
@@ -166,9 +173,94 @@ internal static class EmoteFillTests
             thirdPerson.Prepare(main, owner, view);
             Camera.onPreCull.Invoke(main);
             check(lamp.isActiveAndEnabled && main.transform.position == default, "active emote light prevents a late offset");
+            var pivot = new Transform { position = new Vector3(10, 3, 0) };
+            var cut = Quaternion.Euler(30, 150, 17);
+            other.transform.rotation = cut;
+            thirdPerson.Prepare(other, owner, view, true, pivot, 36, 0);
+            Camera.onPreCull.Invoke(other);
+            check(other.transform.rotation == Quaternion.Euler(0,90,0) && other.transform.position.x < 7.1f &&
+                lamp.isActiveAndEnabled, "orbit follows carried pivot even with native emote light");
+            Camera.onPostRender.Invoke(other);
+            check(other.transform.rotation == cut && other.transform.position == default, "restore native shot pose");
+            Physics.Actors = [new(new Collider(), 0), new(new Collider { ParentActor = new KnockoutRagdoll() }, .1f),
+                new(new Collider { ParentActor = new JumpScare() }, .2f)];
+            thirdPerson.Prepare(other, owner, view, true, pivot);
+            Camera.onPreCull.Invoke(other);
+            check((other.transform.position-pivot.position).magnitude > 3 && rig.Visible,
+                "initial overlap and execution actors do not collapse the orbit");
+            Camera.onPostRender.Invoke(other);
+            Physics.Actors = [new(new Collider { Surface = 1.15f }, 0)];
+            Camera.onPreCull.Invoke(other);
+            check(Math.Abs((other.transform.position-pivot.position).magnitude - 1.09f) < .001f,
+                "a wall crossing the center ray still blocks an initially overlapping sphere");
+            Camera.onPostRender.Invoke(other);
+            Physics.Actors = [new(new Collider(), 0)];
+            Physics.Wall = 1.5f;
+            thirdPerson.Prepare(other, owner, view, true, pivot, 0, 100);
+            Camera.onPreCull.Invoke(other);
+            check(other.transform.rotation == Quaternion.Euler(-80,90,0) &&
+                Math.Abs((other.transform.position - pivot.position).magnitude - 1.44f) < .001f,
+                "orbit retains yaw, clamps pitch and respects walls");
+            Physics.Actors = [];
+            Physics.Wall = .1f;
+            thirdPerson.Prepare(other, owner, view, true, pivot, 2, 0);
+            Camera.onPreCull.Invoke(other);
+            check(other.transform.rotation == Quaternion.Euler(-80,95,0) &&
+                (other.transform.position - pivot.position).magnitude < .1f, "wall never locks orbit");
+            Camera.onPostRender.Invoke(other);
+            rig.Visible = true;
+            Physics.Wall = 0;
+            staged = true;
+            other.gameObject.Component = new JumpScare();
+            var savedDistance = Plugin.CameraDistance.Value;
+            thirdPerson.Prepare(main, owner, view, true, pivot);
+            Camera.onPreCull.Invoke(other);
+            check(other.transform.position == default && other.transform.rotation == cut,
+                "late jump scare keeps the authored close-up");
+            Camera.onPostRender.Invoke(other);
+            thirdPerson.Prepare(other, owner, view, true, pivot, 12, 4);
+            Camera.onPreCull.Invoke(other);
+            check(other.transform.position == default && other.transform.rotation == cut &&
+                Plugin.CameraDistance.Value == savedDistance, "direct scare camera ignores orbit without changing zoom");
+            Camera.onPostRender.Invoke(other);
+            scene.Scare = true;
+            other.gameObject.Component = new KnockoutRagdoll();
+            thirdPerson.Prepare(main, owner, view, true, pivot);
+            Camera.onPreCull.Invoke(other);
+            check(other.transform.position.magnitude > 3 && other.transform.position.magnitude < 4,
+                "carry camera resumes immediately even with a lingering scare flag");
+            scene.Scare = false;
+            Camera.onPostRender.Invoke(other);
+            thirdPerson.Prepare(null, owner, view, true);
+            Camera.onPreCull.Invoke(main);
+            check(main.transform.position == default, "unknown camera during handoff is untouched");
+            Camera.onPreCull.Invoke(other);
+            check(other.transform.position.magnitude > 3, "dedicated shot without a tagged camera");
+            thirdPerson.Prepare(main, owner, view);
+            check(other.transform.rotation == cut && other.transform.position == default, "recover interrupted orbit");
+            other.gameObject.Component = null;
+            scene.m_Azazel = new() { Component = new AzazelNathanBehaviour { dropPlayerCamera = other.gameObject } };
+            thirdPerson.Prepare(main, owner, view, true, pivot, 8, 0);
+            Camera.onPreCull.Invoke(other);
+            check(other.transform.rotation != cut && other.transform.position.magnitude > 3 &&
+                other.transform.position.magnitude < 4, "F5 after scare orbits the detached drop camera");
+            Camera.onPostRender.Invoke(other);
+            check(other.transform.rotation == cut && other.transform.position == default, "restore drop camera");
+            scene.m_Azazel = null;
+            other.gameObject.Component = new JumpScare();
+            thirdPerson.Prepare(main, owner, view);
+            scene.m_endingCamera = main;
             lamp.gameObject.SetActive(false);
             Camera.onPreCull.Invoke(main);
-            check(lamp.isActiveAndEnabled, "third person resumes after emote");
+            check(main.transform.position == default && !lamp.isActiveAndEnabled, "ending takes over between prepare and render");
+            scene.m_endingCamera = null;
+            Camera.onPreCull.Invoke(other);
+            check(other.transform.rotation == cut && other.transform.position == default && !lamp.isActiveAndEnabled,
+                "late scare keeps native pose and lighting after preparing normal play");
+            Camera.onPostRender.Invoke(other);
+            lamp.gameObject.SetActive(false);
+            Camera.onPreCull.Invoke(main);
+            check(lamp.isActiveAndEnabled, "third person resumes after the close-up");
         }
         check(!lamp.isActiveAndEnabled && main.transform.position == default, "third person disposal during render restores state");
         UnityEngine.Object.World.Remove(scene);
