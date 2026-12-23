@@ -97,20 +97,26 @@ internal static class SyncTests
         var clientRoom = new AvatarProtocol(false, nonce);
         clientRoom.ClientTick(80, large, 1, Send);
         var registration = packets.Single().Data;
-        foreach (nint peer in new nint[] { 11, 22, 33 })
+        var expandedPeers = new HashSet<nint> { 11, 22, 33, 44, 55, 66, 77 };
+        var expandedActors = new Dictionary<ulong, nint>(actors) { [105] = 44, [106] = 55, [107] = 66, [108] = 77 };
+        foreach (nint peer in expandedPeers)
             check(serverRoom.Receive(peer, registration, 1), "register max length model");
+        check(!serverRoom.Receive(88, registration, 1), "reject ninth participant");
         packets.Clear();
         var all = MonsterOutfits.Individuals.ToDictionary(slot => slot, _ => large);
-        serverRoom.HostTick(connected, actors, large, new(large, large, all, large), 1, Send);
+        serverRoom.HostTick(expandedPeers, expandedActors, large, new(large, large, all, large), 1, Send);
+        check(packets.Count == 7 && expandedPeers.SetEquals(packets.Select(p => p.To)), "all seven guests receive roster");
         var full = packets[0].Data;
         check(full.Length == AvatarProtocol.MaxBytes && clientRoom.Receive(80, full, 1), "max roster with all overrides");
-        check(clientRoom.Monsters.Offering == large && clientRoom.Monsters.Boss == large && clientRoom.Monsters.Demon == large && clientRoom.Monsters.Overrides.Count == all.Count && clientRoom.ModelCount == 4, "complete roster");
+        check(clientRoom.Monsters.Offering == large && clientRoom.Monsters.Boss == large && clientRoom.Monsters.Demon == large && clientRoom.Monsters.Overrides.Count == all.Count && clientRoom.ModelCount == 8 &&
+            expandedActors.Keys.All(entity => clientRoom.Model(entity) == large), "complete eight-player roster");
         packets.Clear();
         serverRoom.HostTick(connected, actors, large, theirs, 2, Send);
         var change = packets[0].Data;
         check(!clientRoom.Receive(81, change, 2) && !serverRoom.Receive(11, change, 2), "only host selects monsters");
         check(!clientRoom.Receive(80, change[..^1], 2) && clientRoom.Monsters.Boss == large, "atomic monster selection");
         check(clientRoom.Receive(80, change, 2) && clientRoom.Monsters == theirs, "monster-only update sent immediately");
+        check(clientRoom.ModelCount == 4 && clientRoom.Model(108) == null, "remove departed players from expanded roster");
         packets.Clear();
         serverRoom.HostTick(connected, actors, large, new("", id), 3, Send);
         check(clientRoom.Receive(80, packets[0].Data, 3) && clientRoom.Monsters == new MonsterOutfits("", id), "independent clear");

@@ -10,9 +10,9 @@ internal sealed partial class AvatarProtocol(bool host, Guid session)
 {
     public const string Channel = "Devour.VRM.6";
     // Three category defaults followed by sparse slot/ID pairs. Empty override means stock.
-    public static readonly int MaxBytes = 29 + 1 + 4 * (8 + 1 + 96) + 3 * (1 + 96) + 1 +
+    public static readonly int MaxBytes = 29 + 1 + MaxPlayers * (8 + 1 + 96) + 3 * (1 + 96) + 1 +
         MonsterOutfits.Individuals.Length * (2 + 96);
-    private const int MaxPlayers = 4;
+    private const int MaxPlayers = 8;
     private const float Interval = 4, Timeout = 13;
     private const uint Magic = 0x064D5256;
     private readonly Dictionary<nint, Member> members = new();
