@@ -37,11 +37,13 @@ internal static class FacingLockTests
             check(!FacingLock.Active, "do not latch while already moving");
             FacingLock.Update(local, true, false);
             Step(local, 0, 0, 90, 0, false);
+            check(!FacingLock.AllowRotation(local) && FacingLock.AllowRotation(other),
+                "only block the locked player's final turn");
             Step(other, 1, 0, 42, 42, false);
             FacingLock.Update(local, false, false);
             Step(local, 0, 0, -179, 0, false);
             Step(local, x, z, 180, 180, true);
-            check(!FacingLock.Active, "movement releases on the first step");
+            check(FacingLock.AllowRotation(local) && !FacingLock.Active, "movement releases on the first step");
             Step(local, 0, 0, 15, 15, false);
         }
         foreach (bool tab in new[] { false, true })
@@ -49,6 +51,7 @@ internal static class FacingLockTests
             FacingLock.Update(local, true, false);
             FacingLock.Update(local, tab, !tab);
             FacingLock.Update(local, false, false);
+            check(FacingLock.AllowRotation(local), "release before the next rotation callback");
             Step(local, 0, 0, -179.9f, -179.9f, true);
             check(!FacingLock.Active, "second Tab or brief movement tap survives until physics");
         }

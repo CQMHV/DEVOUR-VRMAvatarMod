@@ -29,6 +29,11 @@ internal static class FacingLock
         else if (tab && !moving) owner = motor;
     }
 
+    // The motor may still apply turn input after Move calculates its yaw.
+    // Keep the camera free and release before the first movement step.
+    internal static bool AllowRotation(CharacterLocomotion __instance) =>
+        owner is null || __instance != owner || releasing;
+
     internal static void BeforeMove(CharacterLocomotion __instance, float __0, float __1, ref float __2, out bool __state)
     {
         __state = false;

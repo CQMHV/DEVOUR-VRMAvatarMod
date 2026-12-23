@@ -74,6 +74,8 @@ public sealed class Plugin : BasePlugin
                 [typeof(float), typeof(float), typeof(float)]),
                 prefix: new HarmonyMethod(typeof(FacingLock), nameof(FacingLock.BeforeMove)),
                 finalizer: new HarmonyMethod(typeof(FacingLock), nameof(FacingLock.AfterMove)));
+            facing.Patch(AccessTools.DeclaredMethod(typeof(UltimateCharacterLocomotion), "ApplyRotation", Type.EmptyTypes),
+                prefix: new HarmonyMethod(typeof(FacingLock), nameof(FacingLock.AllowRotation)));
             Multiplayer.BoltChannel.Install();
             Rendering.SceneBodies.Install();
             driver = AddComponent<Driver>();
