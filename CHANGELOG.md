@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0]
+
+- Synchronize avatar selections for up to eight players. All participating clients need the same release for Bolt protocol 7.
+- Keep confirmed appearances across lobby and scene transitions, rebind respawned players and share avatar resources within a room.
+- Fix the wheelchair enemy's T-pose and oversized seated avatar in the Asylum.
+- Bring your own self-contained VRM 1.0 models. No models are included.
+
 ## [1.4.0]
 
 - Pin every grabbable spring chain in the lobby. Large sets of pins now sync across multiple messages. Use the same version on all modded clients.
