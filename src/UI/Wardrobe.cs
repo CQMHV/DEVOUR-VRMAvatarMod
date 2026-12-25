@@ -32,7 +32,18 @@ internal sealed class Wardrobe(Session session) : ICustomPage
     private int players = 1;
     private Image backdrop;
     private RawImage screen;
-    private Text loadingScene;
+    private Text loadingScene, loadingLabel;
+    private Image loadingShade;
+    private float panelScale;
+    private float lastPosition = -1;
+    private int lastTenth = -1;
+    private readonly record struct Transport(PreviewStage Stage, Ending Ending, int Count, bool Full,
+        bool Loading, bool Offer, bool Ready, bool Running, bool Loop, float Duration);
+    private Transport? transport;
+    private readonly record struct Controls(ModelSelection Draft, string Choice, Entry Desired, PreviewStage Stage,
+        bool Busy, string Message, bool Failed, bool Missing, bool Stock, bool Preparing, bool MotionError,
+        bool CinemaError, bool Portrait, IdleProfile? Pose);
+    private Controls? controls;
     private Slider timeline;
     private Text time;
     private PoseChoice pose;
@@ -103,6 +114,16 @@ internal sealed class Wardrobe(Session session) : ICustomPage
         portrait = Element(panel, "Preview", 256, 89, 237, 316).gameObject.AddComponent<RawImage>();
         portrait.enabled = false;
         placeholder = TextAt("", 207, 176, 335, 78, 18);
+        loadingShade = Element(panel, "Loading", 207, 201, 335, 62).gameObject.AddComponent<Image>();
+        loadingShade.color = new Color(.04f, .025f, .02f, .93f);
+        loadingShade.raycastTarget = false;
+        loadingLabel = TextAt("", 214, 203, 321, 58, 17);
+        loadingLabel.resizeTextForBestFit = true;
+        loadingLabel.resizeTextMinSize = 11;
+        loadingLabel.resizeTextMaxSize = 17;
+        loadingLabel.color = Warm;
+        loadingLabel.raycastTarget = false;
+        loadingShade.enabled = loadingLabel.enabled = false;
         string[] symbols = ["<", "−", "+", ">"];
         for (int i = 0; i < symbols.Length; i++)
         {
@@ -142,7 +163,7 @@ internal sealed class Wardrobe(Session session) : ICustomPage
         backdrop = Element(panel, "Cinema", 0, 0, Width, Height).gameObject.AddComponent<Image>();
         backdrop.color = Color.black;
         screen = Element(backdrop.rectTransform, "Screen", 97, 0, 656, 369).gameObject.AddComponent<RawImage>();
-        loadingScene = TextAt(T("status.loading"), 150, 160, 550, 48, 19);
+        loadingScene = TextAt(Strings.Get("status.load", T("pose.cinema")), 150, 160, 550, 48, 19);
         loadingScene.transform.SetParent(backdrop.transform, false);
         backdrop.gameObject.SetActive(false);
         countSelect = ButtonAt("", 98, 371, 84, 30, () =>
@@ -187,29 +208,41 @@ internal sealed class Wardrobe(Session session) : ICustomPage
         bool loadingSet = stage?.CinemaLoading == true;
         var ending = pose.Selected?.Sequence?.Ending;
         bool offer = full || ending != null && track != null && EndingLocation.Available(ending);
-        countSelect.gameObject.SetActive(offer && !full);
-        if (offer && !full)
-        {
-            countSelect.interactable = ending.Players.Length > 1;
-            Caption(countSelect).text = T("pose.players") + " " + ending.PlayerCount(players);
-        }
-        cinema.gameObject.SetActive(offer);
-        refresh.gameObject.SetActive(!offer);
-        Caption(cinema).text = full ? T("pose.return") : T("pose.cinema") +
-            (offer ? $" ×{ending.PlayerCount(players)}" : "");
-        backdrop.gameObject.SetActive(full);
-        screen.enabled = full && !loadingSet;
-        screen.texture = full ? portrait.texture : null;
-        loadingScene.enabled = loadingSet;
         bool ready = track != null && !loadingSet;
-        play.gameObject.SetActive(ready);
-        loop.gameObject.SetActive(ready);
-        timeline.gameObject.SetActive(ready);
-        time.gameObject.SetActive(ready);
-        if (!ready) return;
-        Caption(play).text = T(track.Running ? "pose.pause" : "pose.play");
-        Mark(loop, track.Loop);
+        var state = new Transport(stage, ending, players, full, loadingSet, offer, ready,
+            track?.Running == true, track?.Loop == true, track?.Duration ?? 0);
+        if (transport != state)
+        {
+            transport = state;
+            lastPosition = lastTenth = -1;
+            countSelect.gameObject.SetActive(offer && !full);
+            if (offer && !full)
+            {
+                countSelect.interactable = ending.Players.Length > 1;
+                Caption(countSelect).text = T("pose.players") + " " + ending.PlayerCount(players);
+            }
+            cinema.gameObject.SetActive(offer);
+            refresh.gameObject.SetActive(!offer);
+            Caption(cinema).text = full ? T("pose.return") : T("pose.cinema") +
+                (offer ? $" ×{ending.PlayerCount(players)}" : "");
+            backdrop.gameObject.SetActive(full);
+            screen.enabled = full && !loadingSet;
+            screen.texture = full ? portrait.texture : null;
+            loadingScene.enabled = loadingSet;
+            play.gameObject.SetActive(ready);
+            loop.gameObject.SetActive(ready);
+            timeline.gameObject.SetActive(ready);
+            time.gameObject.SetActive(ready);
+            if (!ready) return;
+            Caption(play).text = T(track.Running ? "pose.pause" : "pose.play");
+            Mark(loop, track.Loop);
+        }
+        if (!ready || track.Position == lastPosition) return;
+        lastPosition = track.Position;
         timeline.SetValueWithoutNotify(track.Position / track.Duration);
+        int tenth = (int)Math.Round(track.Position * 10d);
+        if (lastTenth == tenth) return;
+        lastTenth = tenth;
         time.text = $"{track.Position:0.0} / {track.Duration:0.0} s";
     }
 
@@ -217,7 +250,8 @@ internal sealed class Wardrobe(Session session) : ICustomPage
     {
         var rect = context.Root.rect;
         float scale = Math.Min((rect.width - 24) / Width, (rect.height - 54) / Height);
-        if (scale <= 0) return;
+        if (scale <= 0 || scale == panelScale) return;
+        panelScale = scale;
         panel.localScale = Vector3.one * scale;
         panel.anchoredPosition = new Vector2(0, 20);
     }
@@ -394,6 +428,7 @@ internal sealed class Wardrobe(Session session) : ICustomPage
         author.text = entry?.Info.Author ?? "";
         placeholder.text = entry != null ? "" : title;
         if (entry == desired && !failed && (entry != null || stage == null)) return;
+        controls = null;
         apply.interactable = false;
         desired = entry;
         failed = false;
@@ -444,9 +479,22 @@ internal sealed class Wardrobe(Session session) : ICustomPage
             UpdateMode();
         }
         UpdatePlayback();
+        var state = new Controls(draft, draft.Choice, desired, stage, session.Busy, session.Busy ? session.Status : null,
+            failed, missing, stockPreview, stage?.Preparing == true, stage?.MotionFailed == true,
+            stage?.CinemaFailed == true, portrait.enabled, pose.Selected);
+        if (controls == state) return;
+        controls = state;
+        bool modelPending = !failed && desired != null && stage == null;
+        loadingShade.enabled = loadingLabel.enabled = modelPending || state.Preparing;
+        if (modelPending) loadingLabel.text = Strings.Get("status.load", desired.Info.Name);
+        else if (state.Preparing)
+        {
+            var label = pose.Selected is { } profile ? T("pose." + profile.Scene.ToString().ToLowerInvariant()) : T("pose.standing");
+            loadingLabel.text = Strings.Get("status.load", label);
+        }
         seatSelect.interactable = partner.interactable = stockPreview || stage != null && desired != null;
         foreach (var button in scenes) button.interactable = stockPreview || stage != null && desired != null;
-        placeholder.enabled = !portrait.enabled;
+        placeholder.enabled = !state.Portrait && !loadingLabel.enabled;
         stand.interactable = idle.interactable = prevIdle.interactable = nextIdle.interactable = stage != null || stockPreview;
         foreach (var button in viewControls) button.interactable = stage != null;
         refresh.interactable = !session.Busy;

@@ -54,7 +54,9 @@ internal sealed class PreviewStage : IDisposable
     private bool playing;
     private Ending resumeEnding;
     private EndingCinema cinema;
-    internal bool Full => cinema != null;
+    private int? pendingPlayers;
+    private bool loadingPresented;
+    internal bool Full => cinema != null || pendingPlayers.HasValue;
     internal bool CinemaFailed { get; private set; }
     internal bool CinemaLoading => Full && !cinemaReady;
     private bool cinemaReady;
@@ -66,13 +68,14 @@ internal sealed class PreviewStage : IDisposable
         if (!playing || idle.Profile.Sequence?.Ending == null) return;
         CinemaFailed = false;
         saved = (playback.Position / playback.Duration, playback.Running, playback.Loop);
-        try { cinema = new EndingCinema(idle.Profile.Sequence.Ending, players, assets, avatar); }
-        catch (Exception e) { CinemaFailed = true; Plugin.Logger.LogWarning("[CG] " + e); }
+        pendingPlayers = players;
+        loadingPresented = false;
     }
 
     private void CloseCinema()
     {
         if (!Full) return;
+        pendingPlayers = null;
         var old = cinema;
         cinema = null;
         cinemaReady = false;
@@ -81,13 +84,20 @@ internal sealed class PreviewStage : IDisposable
         playback.Seek(saved.Fraction);
         if (saved.Running) playback.Toggle(Time.unscaledTime);
         nextFrame = 0;
-        old.Dispose();
+        old?.Dispose();
     }
 
     private CinemaCadence cadence;
 
     private void CinemaFrame()
     {
+        if (pendingPlayers is int count)
+        {
+            // Let the canvas paint the loading overlay before installing scene hooks.
+            if (!loadingPresented) { loadingPresented = true; return; }
+            cinema = new EndingCinema(idle.Profile.Sequence.Ending, count, assets, avatar);
+            pendingPlayers = null;
+        }
         if (!cinemaReady && !cinema.Prepare()) return;
         if (!cinemaReady)
         {
@@ -251,6 +261,8 @@ internal sealed class PreviewStage : IDisposable
 
     private IEnumerator<string> Prepare()
     {
+        // Present the loading label before any synchronous Unity resource work.
+        yield return "loading";
         // Start the asynchronous resource request first. Build our target
         // once, independently of the selected source character.
         if (assets == null) stock = new StockPreview(Layer);
@@ -399,7 +411,9 @@ internal sealed class PreviewStage : IDisposable
             }
             catch (Exception error) { FailIdle(error); }
         }
-        if (assets == null && !playing) return;
+        // Keep the last frame under the loading overlay instead of drawing
+        // an unrelated standing pose during each preparation step.
+        if (Preparing || assets == null && !playing) return;
         var point = (Vector2)Input.mousePosition;
         var rect = output.rectTransform;
         var canvas = output.canvas;
