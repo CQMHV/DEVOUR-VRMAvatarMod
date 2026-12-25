@@ -7,8 +7,14 @@ namespace Devour.VRMAvatarMod.Rendering;
 
 internal static class AvatarDefinition
 {
+    internal static void NameJoints(Transform[] nodes)
+    {
+        for (int i = 0; i < nodes.Length; i++) nodes[i].name = "Joint" + i;
+    }
+
     public static HumanDescription Describe(Transform root, Transform[] nodes, Part[] parts)
     {
+        NameJoints(nodes);
         var names = HumanTrait.BoneName;
         var human = new List<HumanBone>();
         var skeleton = new Il2CppReferenceArray<SkeletonBone>(nodes.Length + 1);
@@ -16,7 +22,6 @@ internal static class AvatarDefinition
         for (int i = 0; i < nodes.Length; i++)
         {
             var node = nodes[i];
-            node.name = "Joint" + i;
             skeleton[i + 1] = Joint(node, node.parent.name);
             var slot = parts[i].BoneSlot;
             if (slot == BoneSlot.None) continue;

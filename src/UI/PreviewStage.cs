@@ -40,6 +40,52 @@ internal sealed class PreviewStage : IDisposable
     private IEnumerator<string> preparing;
     private bool playing;
     private Ending resumeEnding;
+    private EndingCinema cinema;
+    internal bool Full => cinema != null;
+    internal bool CinemaFailed { get; private set; }
+    internal bool CinemaLoading => Full && !cinemaReady;
+    private bool cinemaReady;
+    private (float Fraction, bool Running, bool Loop) saved;
+
+    internal void ToggleCinema(int players)
+    {
+        if (Full) { CloseCinema(); return; }
+        if (!playing || idle.Profile.Sequence?.Ending == null) return;
+        CinemaFailed = false;
+        saved = (playback.Position / playback.Duration, playback.Running, playback.Loop);
+        try { cinema = new EndingCinema(idle.Profile.Sequence.Ending, players, assets, avatar); }
+        catch (Exception e) { CinemaFailed = true; Plugin.Logger.LogWarning("[CG] " + e); }
+    }
+
+    private void CloseCinema()
+    {
+        if (!Full) return;
+        var old = cinema;
+        cinema = null;
+        cinemaReady = false;
+        if (output) output.texture = texture;
+        playback.Loop = saved.Loop;
+        playback.Seek(saved.Fraction);
+        if (saved.Running) playback.Toggle(Time.unscaledTime);
+        nextFrame = 0;
+        old.Dispose();
+    }
+
+    private void CinemaFrame()
+    {
+        if (!cinema.Prepare()) return;
+        if (!cinemaReady)
+        {
+            cinemaReady = true;
+            playback.Start(idle.Profile.Scene, idle.Profile.Sequence.Ending.Duration, Time.unscaledTime);
+            output.texture = cinema.Surface;
+        }
+        bool reset = playback.Advance(Time.unscaledTime);
+        var (seconds, restart) = clock.Step(Time.unscaledTime);
+        cinema.Evaluate(idle, playback.Position, playback.Running ? seconds : 0, reset || restart);
+        cinema.Render();
+    }
+
     public bool Preparing => preparing != null;
     private Avatar avatar;
     private PoseHandle writer;
@@ -151,6 +197,8 @@ internal sealed class PreviewStage : IDisposable
 
     public void SetPose(IdleProfile? profile)
     {
+        CloseCinema();
+        CinemaFailed = false;
         pointer.Clear();
         MotionFailed = false;
         nextFrame = 0;
@@ -293,6 +341,17 @@ internal sealed class PreviewStage : IDisposable
 
     public void Tick()
     {
+        if (Full)
+        {
+            try { CinemaFrame(); }
+            catch (Exception e)
+            {
+                CinemaFailed = true;
+                Plugin.Logger.LogWarning("[CG] " + e);
+                CloseCinema();
+            }
+            return;
+        }
         if (preparing != null)
         {
             try
@@ -445,6 +504,7 @@ internal sealed class PreviewStage : IDisposable
 
     public void Dispose()
     {
+        CloseCinema();
         DropSource();
         writer?.Dispose();
         if (avatar) Object.Destroy(avatar);

@@ -110,6 +110,7 @@ public sealed class Driver(IntPtr ptr) : MonoBehaviour(ptr)
         if (stopped) return;
         try
         {
+            UI.EndingLocation.Poll();
             session ??= new Session();
             session.Update();
         }

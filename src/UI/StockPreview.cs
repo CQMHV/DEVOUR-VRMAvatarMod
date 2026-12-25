@@ -170,6 +170,15 @@ internal sealed class StockPreview(int layer) : IDisposable
         turntable.transform.position = origin + Vector3.up * .9f;
     }
 
+    internal Animator CastMember(Transform mount)
+    {
+        var copy = Object.Instantiate(turntable, mount, false);
+        copy.transform.localPosition = Vector3.zero;
+        copy.transform.localRotation = Quaternion.identity;
+        foreach (var part in copy.GetComponentsInChildren<Renderer>(true)) part.enabled = true;
+        return copy.GetComponentInChildren<Animator>(true);
+    }
+
     internal void Place(Vector3 origin, Quaternion yaw, Vector3 offset, Quaternion orientation)
     {
         turntable.transform.position = origin + yaw * offset;
