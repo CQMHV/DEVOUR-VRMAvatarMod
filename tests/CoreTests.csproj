@@ -5,7 +5,7 @@
     </PropertyGroup>
     <ItemGroup>
         <Compile Include="../src/Rendering/ScaleSample.cs;../src/Rendering/CorpsePose.cs" />
-        <Compile Include="../src/UI/ModelSelection.cs;../src/UI/IdleProfile.cs;../src/UI/PreviewSequence.cs;../src/UI/PreviewClock.cs;../src/UI/StockFrame.cs" />
+        <Compile Include="../src/UI/ModelSelection.cs;../src/UI/IdleProfile.cs;../src/UI/PreviewSequence.cs;../src/UI/PreviewBundle.cs;../src/UI/PreviewClock.cs;../src/UI/StockFrame.cs" />
         <Compile Include="../src/Rendering/MonsterDissolve.cs;../src/Rendering/FacingLock.cs" />
         <Compile Include="../src/Rendering/SpringPointer.cs;../src/Rendering/EmoteFill.cs;../src/Rendering/ThirdPerson.cs" />
         <Compile Include="../src/Multiplayer/RemotePlayers.cs;../src/Rendering/SceneBodies.cs;../src/Rendering/MonsterViews.cs;../src/Rendering/MonsterGroup.cs;../src/Rendering/MonsterBinding.cs;../src/Rendering/BindingRetry.cs" />

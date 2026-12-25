@@ -22,6 +22,7 @@ void Reject(Action action, string name)
 
 try
 {
+    PreviewBundleTests.Run(directory, Require, Reject);
     var unitScale = new UnityEngine.Vector3(1, 1, 1);
     var initial = new ScaleSample(unitScale, unitScale, unitScale, unitScale);
     Require(!(initial with { World = new(1, .9999f, 1) }).ChangedFrom(initial), "ignore scale jitter");
