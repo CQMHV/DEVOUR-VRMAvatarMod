@@ -73,6 +73,8 @@ namespace UnityEngine
         public int Failures, Attempts;
         public Devour.VRMAvatarMod.Rendering.HumanoidRig? Skeleton { get; set; }
         public Renderer[] BoundParts { get; set; }
+        public Devour.VRMAvatarMod.Rendering.PlayerFace Expression;
+        public CharacterLoader Speaker;
         public bool Visible;
         public T[] GetComponentsInChildren<T>(bool inactive) =>
             new Renderer[] { new SkinnedMeshRenderer { Owner = this } }.OfType<T>().ToArray();
@@ -87,6 +89,8 @@ namespace UnityEngine
     internal class SkinnedMeshRenderer : Renderer
     {
         public Transform transform = new();
+        public readonly Dictionary<int, float> Weights = new();
+        public void SetBlendShapeWeight(int index, float weight) => Weights[index] = weight;
         public bool sharedMesh = true;
         public Transform rootBone { get; set; }
     }
@@ -288,6 +292,11 @@ namespace Devour.VRMAvatarMod.Rendering
         public bool IsUsable { get; private set; } = true;
         public void Dispose() => IsUsable = false;
     }
+    internal sealed class GameVoice
+    {
+        public VoiceFrame Read(CharacterLoader player, bool reset) => new(Preset.Aa, 1);
+    }
+
     internal sealed class AvatarView : IDisposable
     {
         private readonly Animator rig;
@@ -304,7 +313,13 @@ namespace Devour.VRMAvatarMod.Rendering
         public bool Matches(CharacterLoader player) => player.animator == rig;
         public bool SameRig(CharacterLoader player) => player.animator == rig;
         public int AvatarLayer => rig.Visible ? 9 : -1;
-        public void Animate(bool show, bool grabbed = false, bool refreshingOutfit = false) => rig.Visible = show;
+        public void Animate(bool show, bool grabbed = false, bool refreshingOutfit = false,
+            PlayerFace expression = PlayerFace.Normal, CharacterLoader speaker = null)
+        {
+            rig.Visible = show;
+            rig.Expression = expression;
+            rig.Speaker = speaker;
+        }
         public void Hide() => rig.Visible = false;
         public void Dispose() => Hide();
     }

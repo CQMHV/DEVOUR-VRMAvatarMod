@@ -143,6 +143,8 @@ internal static class SceneTests
         Poll();
         peers.Dispose();
 
+        var ending = new Survival { m_failEnding1 = new() { name = "Loss" }, m_winEnding = new() { name = "Win" } };
+        World.World.Add(ending);
         var cut = new CutsceneCharacterLoader();
         var actor = cut.transform.Owner;
         void Cut(IPlayerState state) => Hook("Cutscene", cut, state, cut.transform);
@@ -154,6 +156,14 @@ internal static class SceneTests
         Expect(BodyCount == 1 && !actor.Visible, "delayed cutscene entrance survives the grab timeout");
         actor.gameObject.activeInHierarchy = true;
         Until(() => actor.Visible, BodyFrame);
+        Expect(actor.Expression == PlayerFace.Normal, "intro stays neutral");
+        ending.m_activeEnding = new GameObject { name = "Loss(Clone)" };
+        BodyFrame();
+        Expect(actor.Expression == PlayerFace.Closed, "defeat actor closes eyes");
+        ending.m_activeEnding = ending.m_winEnding;
+        BodyFrame();
+        Expect(actor.Expression == PlayerFace.Normal, "victory actor resumes normal expression");
+        World.World.Remove(ending);
         actor.gameObject.activeInHierarchy = false;
         BodyFrame();
         Expect(!actor.Visible, "hidden cutscene actor");
@@ -494,10 +504,16 @@ internal static class SceneTests
         until(() => doll.animator.Visible, Tick);
         expect(SceneBodies.CarriedBody(peer) == doll && !SceneBodies.CarriedBody(new CharacterLoader()),
             "camera only follows the actual victim");
+        expect(doll.animator.Expression == PlayerFace.Frightened && doll.animator.Speaker == peer,
+            "pickup keeps victim voice on the substitute body");
         Hook("Grab", carrier, peer.entity);
         Knockout(carrier, peer);
         Tick();
         expect(BodyCount == 1 && doll.animator.Attempts == 1, "base, map and grab callbacks share one binding");
+        expect(doll.animator.Expression == PlayerFace.Frightened, "Nathan waits for impact");
+        Hook(HarmonyLib.Harmony.Patches[(typeof(AzazelNathanBehaviour), "BloodSpurt")].Name, carrier);
+        Tick();
+        expect(doll.animator.Expression == PlayerFace.Closed, "Nathan impact closes eyes");
         Time.unscaledTime += 18;
         Tick();
         doll.animator.gameObject.activeInHierarchy = false;
@@ -548,6 +564,8 @@ internal static class SceneTests
         Pickup(carrier, local);
         Release(carrier, peer);
         until(() => vent.animator.Visible, Tick);
+        expect(vent.animator.Expression == PlayerFace.Frightened && vent.animator.Speaker == local,
+            "new victim does not inherit the previous execution");
         expect(BodyCount == 1, "late release cannot clear next victim using the same model");
         Release(carrier, local);
         expect(BodyCount == 0 && !vent.animator.Visible, "release restores original body");
@@ -565,6 +583,13 @@ internal static class SceneTests
             Release(owner, peer);
             Knockout(owner, local);
             until(() => owner.knockoutRagdoll.animator.Visible, Tick);
+            if (owner is AzazelSamBehaviour or AzazelKaiBehaviour)
+            {
+                string cue = owner is AzazelSamBehaviour ? "OnKnockoutBreakNeck" : "OnKaiKnockoutHit";
+                Hook(HarmonyLib.Harmony.Patches[(owner.GetType(), cue)].Name, owner);
+                Tick();
+            }
+            expect(owner.knockoutRagdoll.animator.Expression == PlayerFace.Closed, "execution " + owner.GetType().Name);
             Release(owner, local);
             expect(BodyCount == 0 && !owner.knockoutRagdoll.animator.Visible, owner.GetType().Name + " knockout-only release");
         }

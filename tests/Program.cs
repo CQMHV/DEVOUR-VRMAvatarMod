@@ -50,6 +50,27 @@ try
         "frame independent jaw motion");
     Require(MouthMotion.Step(1, 0, .5f) == 0, "jaw returns to rest");
     VowelTests.Run(Require);
+    var reaction = new FacePlayer();
+    var skin = new UnityEngine.SkinnedMeshRenderer();
+    var speaker = new CharacterLoader();
+    reaction.Add(skin, [new(Preset.Left, 1, false), new(Preset.Right, 1, false),
+        new(Preset.Surprised, 1, true), new(Preset.Aa, 1, false)]);
+    reaction.Animate(speaker, .1f, true, PlayerFace.Frightened);
+    Require(skin.Weights[2] == 100 && skin.Weights[3] > 0, "frightened victim keeps speech");
+    reaction.Animate(speaker, 0, false, PlayerFace.Closed);
+    Require(skin.Weights[0] == 100 && skin.Weights[1] == 100 && skin.Weights[2] == 0 &&
+        skin.Weights[3] == 0, "execution immediately closes eyes and stops speech");
+    reaction.Animate(speaker, 6, false, PlayerFace.Closed);
+    Require(skin.Weights[0] == 100 && skin.Weights[3] == 0, "no blink or voice during defeat");
+    reaction.Animate(speaker, .1f, false);
+    Require(skin.Weights[0] == 0 && skin.Weights[1] == 0 && skin.Weights[2] == 0 &&
+        skin.Weights[3] > 0, "ordinary face resumes after execution");
+    reaction.Animate(null, 0, true, PlayerFace.Normal, 2.6f);
+    Require(skin.Weights[0] > 99, "seek into blink");
+    reaction.Animate(null, 5, false, PlayerFace.Normal, 2.6f);
+    Require(skin.Weights[0] > 99, "paused blink remains stable");
+    reaction.Animate(null, 0, false, PlayerFace.Normal, 0);
+    Require(skin.Weights[0] == 0, "rewind opens eyes");
     foreach (string avatar in new[] { "AnnaNewAvatar", "AzazelMollyAvatar", "AzazelZaraHumanAvatar",
         "SamLeatherJacketAvatar", "AzazelNathanAvatar", "AzazelAprilAvatar", "AzazelKaiAvatar" })
     {
@@ -177,6 +198,7 @@ try
     {
         using var stream = File.OpenRead(path);
         var avatar = VrmFile.Read(stream);
+        Console.WriteLine("Expressions: " + string.Join(", ", avatar.Groups.SelectMany(g => g.Shapes).Select(s => s.Key).Distinct()));
         var headMasks = DollGeometry.Masks(avatar);
         int triangles = 0;
         for (int i = 0; i < avatar.Groups.Length; i++)
@@ -297,6 +319,16 @@ try
                 ["targetNames"] = System.Text.Json.Nodes.JsonNode.Parse(names)
             };
         }).Groups[0].Shapes;
+        Require(Named("""["びっくり","unknown"]""").Single().Key == Preset.Surprised, "MMD surprise");
+        var surprise = Changed(j =>
+        {
+            AddFace(j);
+            var presets = j["extensions"]["VRMC_vrm"]["expressions"]["preset"].AsObject();
+            presets["surprised"] = presets["blink"].DeepClone();
+            presets.Remove("blink");
+            j["meshes"][0]["extras"] = System.Text.Json.Nodes.JsonNode.Parse("""{"targetNames":["unused","びっくり"]}""");
+        }).Groups[0].Shapes.Single(s => s.Key == Preset.Surprised);
+        Require(surprise.Binary && surprise.Weight == .75f, "standard surprise precedes MMD");
         var expressions = Changed(AddFace).Groups[0].Shapes;
         Require(expressions.Length == 2 && expressions[0].Key == Preset.Blink && expressions[0].Binary &&
             expressions[0].Weight == .75f && expressions[0].Positions[3] == -1, "sparse mirrored blink");

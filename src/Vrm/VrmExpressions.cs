@@ -23,6 +23,7 @@ internal sealed partial class VrmReader
         bool combined = false;
         foreach (var (key, preset) in new[] {
             ("blink", Preset.Blink), ("blinkLeft", Preset.Left), ("blinkRight", Preset.Right),
+            ("surprised", Preset.Surprised),
             ("aa", Preset.Aa), ("ih", Preset.Ih), ("ou", Preset.Ou), ("ee", Preset.Ee), ("oh", Preset.Oh) })
         {
             if (combined && preset is Preset.Left or Preset.Right) continue;
@@ -44,6 +45,7 @@ internal sealed partial class VrmReader
 
     private static readonly Dictionary<string, (Preset Key, int Rank)> Named = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["びっくり"] = (Preset.Surprised, 2),
         ["vrc.blink"] = (Preset.Blink, 1), ["まばたき"] = (Preset.Blink, 2),
         ["vrc.v_aa"] = (Preset.Aa, 1), ["あ"] = (Preset.Aa, 2),
         ["vrc.v_ih"] = (Preset.Ih, 1), ["い"] = (Preset.Ih, 2),
@@ -63,7 +65,7 @@ internal sealed partial class VrmReader
                 ++total;
                 best[bind.Preset is Preset.Left or Preset.Right ? Preset.Blink : bind.Preset] = 0;
             }
-        if (best.Count == 6) return;
+        if (best.Count == 7) return;
         var candidates = new List<(int Node, Bind Bind, int Rank)>();
         foreach (var instance in instances)
         {

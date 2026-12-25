@@ -15,6 +15,7 @@ internal static class SceneBodies
     private static readonly Dictionary<int, Selection> choices = new();
     private sealed record Selection(nint State, int Connection, string PlayerId, Entry Model);
     private static int scene;
+    private static Survival survival;
     private static bool warned;
 
     public static void Install()
@@ -36,10 +37,13 @@ internal static class SceneBodies
             typeof(AzazelKaiBehaviour) })
         {
             After(type, "OnPlayerPickedUpEvent", nameof(Capture));
-            After(type, "OnKnockoutEvent", nameof(Capture));
+            After(type, "OnKnockoutEvent", nameof(Knockout));
         }
         After(typeof(SurvivalAzazelBehaviour), "OnKnockoutGrabRagdollEvent", nameof(Grab));
         After(typeof(SurvivalAzazelBehaviour), "KnockoutSwitchRenderersBack", nameof(Released));
+        After(typeof(AzazelSamBehaviour), "OnKnockoutBreakNeck", nameof(Execution));
+        After(typeof(AzazelNathanBehaviour), "BloodSpurt", nameof(Execution));
+        After(typeof(AzazelKaiBehaviour), "OnKaiKnockoutHit", nameof(Execution));
         After(typeof(CutsceneCharacterLoader), "LoadOutfit", nameof(Cutscene));
     }
 
@@ -87,6 +91,23 @@ internal static class SceneBodies
         catch (Exception e) { Warn("capture", e); }
     }
 
+    private static void Knockout(SurvivalAzazelBehaviour __instance, BoltEntity __0, BoltEntity __1)
+    {
+        Capture(__instance, __0, __1);
+        if (!__instance || !__0 || __instance.entity != __0 || !__1) return;
+        // These executions have a distinct impact cue after the knockout starts.
+        if (__instance.GetComponent<AzazelSamBehaviour>() || __instance.GetComponent<AzazelNathanBehaviour>() ||
+            __instance.GetComponent<AzazelKaiBehaviour>()) return;
+        if (bodies.TryGetValue(__instance.GetInstanceID(), out var body) && body.SameGrab(__instance, __1))
+            body.Executed = true;
+    }
+
+    private static void Execution(SurvivalAzazelBehaviour __instance)
+    {
+        if (__instance && bodies.TryGetValue(__instance.GetInstanceID(), out var body))
+            body.Executed = true;
+    }
+
     private static void Grab(SurvivalAzazelBehaviour __instance, BoltEntity __0)
     {
         try
@@ -118,6 +139,7 @@ internal static class SceneBodies
         {
             if (!__instance || __1 == null) return;
             CheckScene();
+            if (!survival) survival = UnityEngine.Object.FindObjectOfType<Survival>();
             string id = __1.PlayerId;
             var candidates = choices.Values.Where(x => string.IsNullOrEmpty(id) ||
                 string.IsNullOrEmpty(x.PlayerId) || x.PlayerId == id).ToArray();
@@ -160,6 +182,7 @@ internal static class SceneBodies
 
     public static void Clear()
     {
+        survival = null;
         choices.Clear();
         foreach (var body in bodies.Values) body.Dispose();
         bodies.Clear();
@@ -178,6 +201,8 @@ internal static class SceneBodies
         private Task<Model> load = model == null ? null : Task.Run(model.Load);
         private float deadline = Time.unscaledTime + 15;
         private BindingRetry failure;
+        public bool Executed;
+        private CharacterLoader speaker;
         private KnockoutRagdoll doll;
         private Avatar avatar;
         private float retry;
@@ -205,6 +230,7 @@ internal static class SceneBodies
                     player.state is not { } state || choice.State != state.Pointer ||
                     choice.Connection != state.ConnectionId || choice.PlayerId != state.PlayerId ||
                     choice.Model == null) return true;
+                speaker = player;
                 load = Task.Run(choice.Model.Load);
             }
             if (!load.IsCompleted) return true;
@@ -251,7 +277,8 @@ internal static class SceneBodies
             {
                 assets ??= new ModelAssets(load.GetAwaiter().GetResult());
                 view ??= new AvatarView(rig, skins, assets, sceneBody: true);
-                view.Animate(true, grabbed: true);
+                view.Animate(true, grabbed: true,
+                    expression: Executed ? PlayerFace.Closed : PlayerFace.Frightened, speaker: speaker);
                 failure = null;
                 if (!handingOff) deadline = Time.unscaledTime + 15;
             }
@@ -292,7 +319,10 @@ internal static class SceneBodies
                 view.Hide();
                 return true;
             }
-            view.Animate(skins.Any(x => x && x.enabled && x.gameObject.activeInHierarchy));
+            bool defeat = survival && survival.m_endingPlaying &&
+                ViewContext.Resolve(null, survival, null).Kind == ShotKind.Defeat;
+            view.Animate(skins.Any(x => x && x.enabled && x.gameObject.activeInHierarchy),
+                expression: defeat ? PlayerFace.Closed : PlayerFace.Normal);
             return true;
         }
 

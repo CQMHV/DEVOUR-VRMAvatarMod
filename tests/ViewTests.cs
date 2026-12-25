@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 using Devour;
+using Devour.VRMAvatarMod.Rendering;
 using UnityEngine;
 
 namespace UnityEngine.Playables
@@ -13,6 +14,7 @@ internal class ManorDeadRealmTrigger : Behaviour { public bool IsInDeadRealm; }
 internal class NolanBehaviour : Behaviour
 {
     internal class Ability { public bool Active, IsActive; }
+    public Survival m_Survival;
     public Ability crawlAbility = new(), purgatoryState = new();
     public bool jumpScareActive, inputDisabledFromKnockout, Carried, Held;
     public bool IsBeingCarried() => Carried;
@@ -23,6 +25,15 @@ internal static class ViewTests
 {
     internal static void Run(Action<bool,string> check)
     {
+        var held = new NolanBehaviour { Held = true };
+        check(FacePlayer.Live(held) == PlayerFace.Normal,
+            "no capture reaction in lobby");
+        held.m_Survival = new Survival();
+        check(FacePlayer.Live(held) == PlayerFace.Frightened,
+            "held player reacts before the substitute body appears");
+        held.crawlAbility.IsActive = true;
+        check(FacePlayer.Live(held) == PlayerFace.Normal,
+            "crawl takes precedence over stale held state");
         var game = new Survival { m_endingCamera = new Camera(), m_IntroDirector = new(),
             m_failEnding1 = new() { name = "A" }, m_failEnding2 = new() { name = "B" },
             m_failEnding3 = new() { name = "C" }, m_winEnding = new() { name = "D" },

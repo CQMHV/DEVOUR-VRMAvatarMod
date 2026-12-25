@@ -137,7 +137,8 @@ internal sealed class AvatarView : IDisposable
         catch { Dispose(); throw; }
     }
 
-    public void Animate(bool show, bool grabbed = false, bool refreshingOutfit = false)
+    public void Animate(bool show, bool grabbed = false, bool refreshingOutfit = false,
+        PlayerFace expression = PlayerFace.Normal, CharacterLoader speaker = null)
     {
         if (!show || !anchor || !animator || !poseRoot || !srcHip || !dstHip || !targetAvatar ||
             animator.avatar != sourceAvatar || (!preview && (!loader || (!loader.hasLoadedOutfit && !refreshingOutfit))))
@@ -162,7 +163,8 @@ internal sealed class AvatarView : IDisposable
             dollHead.localScale = heads.Any(h => h && h.enabled && h.gameObject.activeInHierarchy)
                 ? headScale : headScale * .0001f;
         springs?.Animate(dstHip.position, Time.deltaTime, !visible);
-        face.Animate(loader, Time.deltaTime, !visible);
+        if (loader) expression = FacePlayer.Live(loader.behaviour);
+        face.Animate(loader ? loader : speaker, Time.deltaTime, !visible, expression);
         dissolve?.Tick();
         bool wasVisible = visible;
         if (!visible)
