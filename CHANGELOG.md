@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0]
+
+- Preview grabs, carries, executions, crawling and endings across seven maps in Model Manager. Choose the original Cultist or a local VRM, then pause, scrub or loop the animation.
+- Select **Play full CG** to load the original set and cameras. Choose a player count supported by the ending. Every player uses your preview model. The main menu supports all maps, solo play supports the current map, and multiplayer offers character previews only.
+- Match facial expressions and lip sync to capture, execution and defeat where supported by the model.
+- Reuse animation resources and character rigs, show loading feedback and reduce redundant monster scans. Full CG previews target 30 FPS and stop redrawing while paused.
+- The first map load and long timeline jumps may take time. Physics, sound, lighting and some effects can differ from live gameplay.
+
 ## [1.5.0]
 
 - Synchronize avatar selections for up to eight players. All participating clients need the same release for Bolt protocol 7.

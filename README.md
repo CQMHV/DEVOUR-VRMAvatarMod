@@ -2,9 +2,9 @@
 
 [简体中文](README.zh-CN.md) · [Player guide](docs/Play.txt) · [Model format](docs/Models.md) · [Compatibility](docs/Compatibility.md) · [Changelog](CHANGELOG.md) · [Attribution](NOTICE.md)
 
-**1.5.0 · Bring your own self-contained VRM 1.0 model.** Install the loader separately.
+**1.6.0 · Bring your own self-contained VRM 1.0 model.** Install the loader separately.
 
-Version 1.5.0 supports avatar synchronization for up to eight players. Use this version on every participating client.
+Version 1.6.0 adds map-specific animations and full CG previews in Model Manager. Full CG playback targets 30 FPS and stops rendering while paused. Avatar synchronization is available for up to eight players. Use this version on every participating client.
 
 Wear a VRM 1.0 avatar in DEVOUR on Windows x64. Preview your player in **Appearance → VRM** and select **Equip** to save.
 
@@ -43,7 +43,7 @@ During death animations the mod follows the visible skeleton and mirrors the gam
 
 ## Install on Windows x64
 
-Download the Windows x64 ZIP from [GitHub Releases](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest). Version 1.5.0 is available only on GitHub. [Nexus Mods](https://www.nexusmods.com/devour/mods/29) offers an older version.
+Download the Windows x64 ZIP from [GitHub Releases](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest). Version 1.6.0 is available only on GitHub. [Nexus Mods](https://www.nexusmods.com/devour/mods/29) offers an older version.
 
 Close the game. Open Steam → DEVOUR → Manage → Browse local files.
 
