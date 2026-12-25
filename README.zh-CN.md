@@ -53,7 +53,7 @@
 
 ## 使用
 
-从 [GitHub Releases](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest) 下载 Windows x64 压缩包。1.6.0 仅在 GitHub 发布，[Nexus Mods](https://www.nexusmods.com/devour/mods/29) 仍提供较早版本。
+从 [GitHub Releases](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest) 或 [Nexus Mods](https://www.nexusmods.com/devour/mods/29) 下载 Windows x64 压缩包。两个平台提供相同的手动安装包。
 
 在 Steam 库中右键 DEVOUR，选择「管理 → 浏览本地文件」。
 

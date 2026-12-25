@@ -43,7 +43,7 @@ During death animations the mod follows the visible skeleton and mirrors the gam
 
 ## Install on Windows x64
 
-Download the Windows x64 ZIP from [GitHub Releases](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest). Version 1.6.0 is available only on GitHub. [Nexus Mods](https://www.nexusmods.com/devour/mods/29) offers an older version.
+Download the Windows x64 ZIP from [GitHub Releases](https://github.com/CQMHV/DEVOUR-VRMAvatarMod/releases/latest) or [Nexus Mods](https://www.nexusmods.com/devour/mods/29). Both sites offer the same manual installation package.
 
 Close the game. Open Steam → DEVOUR → Manage → Browse local files.
 
