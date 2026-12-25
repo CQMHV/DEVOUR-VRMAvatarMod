@@ -84,15 +84,20 @@ internal sealed class PreviewStage : IDisposable
         old.Dispose();
     }
 
+    private CinemaCadence cadence;
+
     private void CinemaFrame()
     {
-        if (!cinema.Prepare()) return;
+        if (!cinemaReady && !cinema.Prepare()) return;
         if (!cinemaReady)
         {
+            cadence = default;
+            clock = default;
             cinemaReady = true;
             playback.Start(idle.Profile.Scene, idle.Profile.Sequence.Ending.Duration, Time.unscaledTime);
             output.texture = cinema.Surface;
         }
+        if (!cadence.Due(Time.unscaledTime, playback.Running, playback.PendingSeek)) return;
         bool reset = playback.Advance(Time.unscaledTime);
         var (seconds, restart) = clock.Step(Time.unscaledTime);
         cinema.Evaluate(idle, playback.Position, playback.Running ? seconds : 0, reset || restart);

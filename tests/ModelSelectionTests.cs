@@ -22,6 +22,13 @@ internal static class ModelSelectionTests
         cache.Clear();
         cache.Clear();
         check(released.Count == 5 && cache.Take(1) == null, "release idle rigs exactly once");
+        var gate = new CinemaCadence();
+        check(gate.Due(0, false, false) && !gate.Due(10, false, false) && gate.Due(10, false, true)
+            && !gate.Due(10.01f, true, false) && gate.Due(10.04f, true, false), "pause, scrub and resume");
+        int draws = 0;
+        gate = default;
+        for (int i = 0; i < 120; i++) if (gate.Due(i / 120f, true, false)) draws++;
+        check(draws == 30, "cinema at 30 fps on 120 Hz display");
         var specific = new MonsterOutfits("", "", new Dictionary<Target, string> { [Target.Inmate] = "model" });
         check(specific.Uses(Target.Demon) && !specific.Uses(Target.Boss) && !specific.Uses(Target.Offering) &&
             !default(MonsterOutfits).Uses(Target.Demon), "scan only categories with replacements including individual overrides");

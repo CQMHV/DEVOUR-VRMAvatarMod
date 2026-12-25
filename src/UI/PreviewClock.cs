@@ -16,6 +16,20 @@ internal struct PreviewClock
     }
 }
 
+internal struct CinemaCadence
+{
+    private float next;
+    private bool drawn;
+    internal bool Due(float now, bool running, bool changed)
+    {
+        if (drawn && !changed && (!running || now < next)) return false;
+        const float step = 1f / 30;
+        next = drawn && !changed && now - next < step ? next + step : now + step;
+        drawn = true;
+        return true;
+    }
+}
+
 // Unscaled time keeps the transport usable while the game is paused.
 internal sealed class PreviewPlayback
 {
@@ -25,6 +39,7 @@ internal sealed class PreviewPlayback
     public bool Loop { get; set; }
     private float last;
     private bool reset;
+    internal bool PendingSeek => reset;
 
     public void Start(PreviewScene scene, float duration, float now)
     {
