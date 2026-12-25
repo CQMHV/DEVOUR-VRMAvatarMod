@@ -16,6 +16,7 @@ internal sealed class PreviewStage : IDisposable
     private readonly Camera camera;
     private readonly RenderTexture texture;
     private readonly Transform pivot, body, chest;
+    private readonly PreviewResources resources = new();
     private IdlePreview idle;
     private StockPreview stock, partner;
     private IdlePreview opponent;
@@ -218,7 +219,7 @@ internal sealed class PreviewStage : IDisposable
         if (resumeEnding != profile.Value.Sequence?.Ending) resumeEnding = null;
         DropSource();
         if (playing) Stand();
-        idle = new IdlePreview(profile.Value);
+        idle = new IdlePreview(profile.Value, resources);
         preparing = Prepare();
     }
 
@@ -243,7 +244,7 @@ internal sealed class PreviewStage : IDisposable
         if (idle.Profile.Together || idle.Profile.Sequence?.Action?.NeedsRig == true)
         {
             if (idle.Profile.Together) partner = new StockPreview(Layer);
-            opponent = new IdlePreview(idle.Profile.Partner());
+            opponent = new IdlePreview(idle.Profile.Partner(), resources);
             using var build = opponent.Prepare(partner);
             while (build.MoveNext()) yield return build.Current;
         }

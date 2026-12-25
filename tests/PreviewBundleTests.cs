@@ -16,6 +16,12 @@ internal static class PreviewBundleTests
 
         string root = Environment.GetEnvironmentVariable("DEVOUR_PREVIEW_DATA");
         if (string.IsNullOrEmpty(root)) return;
+        var archives = new PreviewArchives();
+        var bytes = archives.Read(root, [first]).GetAwaiter().GetResult();
+        check(ReferenceEquals(bytes, archives.Read(root, [first with { Start = 2 }]).GetAwaiter().GetResult()),
+            "different timing reuses identical serialized animation");
+        reject(() => archives.Read(root, [first with { Name = "wrong" }]).GetAwaiter().GetResult(),
+            "a cached archive must not bypass clip name checks");
         reject(() => PreviewBundle.Build(root, [first with { Name = "wrong" }]), "renamed clip");
         reject(() => PreviewBundle.Build(root, [first with { Id = int.MaxValue }]), "missing clip");
         reject(() => PreviewBundle.Build(root, [first with { Id = 1 }]), "non-animation asset");

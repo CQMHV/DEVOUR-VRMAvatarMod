@@ -44,18 +44,26 @@ internal sealed class IdlePreview : IDisposable
     private const string LightIdle = "Flashlight Layer.Flashlight";
 
     public IdleProfile Profile { get; }
-    internal IdlePreview(IdleProfile profile) => Profile = profile;
+    private readonly PreviewResources resources;
+    internal IdlePreview(IdleProfile profile, PreviewResources resources = null)
+    {
+        Profile = profile;
+        this.resources = resources ?? new();
+    }
 
     // Each MoveNext runs on Unity's main thread. No game objects are created
     // by a worker and the caller may dispose a partly prepared source.
     internal IEnumerator<string> Prepare(StockPreview stock)
     {
         var profile = Profile;
-        var request = Resources.LoadAsync("BoltPrefabDatabase", Il2CppType.Of<PrefabDatabase>());
-        while (!request.isDone) yield return "database";
-        var database = request.asset?.TryCast<PrefabDatabase>();
-        if (!database) throw new InvalidOperationException("Missing Bolt prefab database.");
-        var prefab = database.Prefabs.FirstOrDefault(p => p && p.name == profile.Prefab);
+        if (!resources.Database)
+        {
+            var request = Resources.LoadAsync("BoltPrefabDatabase", Il2CppType.Of<PrefabDatabase>());
+            while (!request.isDone) yield return "database";
+            resources.Database = request.asset?.TryCast<PrefabDatabase>();
+            if (!resources.Database) throw new InvalidOperationException("Missing Bolt prefab database.");
+        }
+        var prefab = resources.Prefab(profile.Prefab);
         if (!prefab) throw new InvalidOperationException("Missing prefab " + profile.Prefab);
         var original = prefab.GetComponentsInChildren<Animator>(true).FirstOrDefault(a =>
             a && a.avatar && a.runtimeAnimatorController && a.runtimeAnimatorController.name == profile.Controller);
@@ -70,7 +78,7 @@ internal sealed class IdlePreview : IDisposable
         if (profile.Track is { } track)
         {
             var directory = Application.dataPath;
-            var build = Task.Run(() => PreviewBundle.Build(directory, track));
+            var build = resources.Archives.Read(directory, track);
             while (!build.IsCompleted) yield return "read animation track";
             bundle = AssetBundle.LoadFromMemory(build.GetAwaiter().GetResult());
             if (!bundle) throw new InvalidDataException("Cannot load clips for " + profile.Sequence.Ending.Director);
@@ -85,12 +93,10 @@ internal sealed class IdlePreview : IDisposable
             if (spider) motions = zara.spiderAnimatorController;
             else if (profile.MotionController != null)
             {
-                motions = Resources.FindObjectsOfTypeAll(Il2CppType.Of<RuntimeAnimatorController>())
-                    .FirstOrDefault(c => c && c.name == profile.MotionController)?.TryCast<RuntimeAnimatorController>();
+                motions = resources.Controller(profile.MotionController);
                 if (!motions) throw new InvalidOperationException("Missing controller " + profile.MotionController);
             }
-            var available = motions.animationClips;
-            clips = names.Select(name => available.FirstOrDefault(c => c && c.name == name)).ToArray();
+            clips = resources.Clips(motions, names);
         }
         for (int i = 0; i < clips.Length; i++)
             if (!clips[i] || !float.IsFinite(clips[i].length) || clips[i].length < 0)

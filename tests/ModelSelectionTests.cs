@@ -8,6 +8,20 @@ internal static class ModelSelectionTests
 {
     public static void Run(Catalog catalog, Action<bool, string> check)
     {
+        var released = new List<string>();
+        var cache = new PreviewCache<int, string>(2, 5, released.Add);
+        cache.Put(1, "first", 2);
+        cache.Put(2, "second", 2);
+        cache.Put(1, cache.Take(1), 2);
+        cache.Put(3, "third", 2);
+        check(cache.Take(2) == null && released.SequenceEqual(new[] { "second" }), "evict least recently parked rig");
+        cache.Put(4, "large", 4);
+        cache.Put(5, "oversize", 6);
+        check(cache.Take(4) == "large" && released.Count == 4, "byte budget and oversized archive bypass");
+        cache.Put(1, "rig", 1);
+        cache.Clear();
+        cache.Clear();
+        check(released.Count == 5 && cache.Take(1) == null, "release idle rigs exactly once");
         var specific = new MonsterOutfits("", "", new Dictionary<Target, string> { [Target.Inmate] = "model" });
         check(specific.Uses(Target.Demon) && !specific.Uses(Target.Boss) && !specific.Uses(Target.Offering) &&
             !default(MonsterOutfits).Uses(Target.Demon), "scan only categories with replacements including individual overrides");
