@@ -15,3 +15,79 @@ internal struct PreviewClock
         return (reset ? 1f / 30 : Math.Min(elapsed, .05f), reset);
     }
 }
+
+// Unscaled time keeps the transport usable while the game is paused.
+internal sealed class PreviewPlayback
+{
+    public float Duration { get; private set; }
+    public float Position { get; private set; }
+    public bool Running { get; private set; }
+    public bool Loop { get; set; }
+    private float last;
+    private bool reset;
+
+    public void Start(PreviewScene scene, float duration, float now)
+    {
+        if (!float.IsFinite(duration) || duration <= 0) throw new ArgumentOutOfRangeException(nameof(duration));
+        Duration = duration;
+        Loop = scene is PreviewScene.Idle or PreviewScene.Carry or PreviewScene.Crawl;
+        Restart(now);
+    }
+
+    private void Restart(float now)
+    {
+        Position = 0;
+        Running = reset = true;
+        last = now;
+    }
+
+    public void ResumeAfterLoad(float now)
+    {
+        last = now;
+        reset = true;
+    }
+
+    public void Toggle(float now)
+    {
+        if (Duration == 0) return;
+        if (!Running && Position >= Duration) Restart(now);
+        else
+        {
+            Running = !Running;
+            last = now;
+        }
+    }
+
+    public void Seek(float fraction)
+    {
+        if (!float.IsFinite(fraction) || Duration == 0) return;
+        Position = Math.Clamp(fraction, 0, 1) * Duration;
+        Running = false;
+        reset = true;
+    }
+
+    public bool Advance(float now)
+    {
+        if (Running)
+        {
+            Position += Math.Max(0, now - last);
+            if (Position >= Duration)
+            {
+                if (Loop)
+                {
+                    Position %= Duration;
+                    reset = true;
+                }
+                else
+                {
+                    Position = Duration;
+                    Running = false;
+                }
+            }
+        }
+        last = now;
+        bool discontinuity = reset;
+        reset = false;
+        return discontinuity;
+    }
+}
