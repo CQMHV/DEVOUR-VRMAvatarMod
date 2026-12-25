@@ -23,6 +23,18 @@ internal sealed class Wardrobe(Session session) : ICustomPage
     private RawImage portrait;
     private Button previous, next, follow, stock, apply, refresh;
     private Button stand, idle, prevIdle, nextIdle;
+    private readonly Button[] scenes = new Button[8];
+    private Button mapName, mapPrev, mapNext, seatSelect, partner;
+    private int mapIndex;
+    private PreviewSequence[] sequences;
+    private bool showPartner = true;
+    private Button play, loop, cinema, countSelect;
+    private int players = 1;
+    private Image backdrop;
+    private RawImage screen;
+    private Text loadingScene;
+    private Slider timeline;
+    private Text time;
     private PoseChoice pose;
     private Catalog catalog;
     private Target category;
@@ -31,7 +43,7 @@ internal sealed class Wardrobe(Session session) : ICustomPage
     private Entry desired, loading;
     private Task<Model> pending;
     private PreviewStage stage;
-    private bool failed, disposed, missing, stockIdle;
+    private bool failed, disposed, missing, stockPreview;
     private string Current => draft.Slot == Target.Player ? Plugin.Selection.Value : session.SelectedId(draft.Slot);
     private static string T(string key) => Strings.Get(key);
     private static Text Caption(Button button) => button.transform.Find("Text").GetComponent<Text>();
@@ -61,11 +73,30 @@ internal sealed class Wardrobe(Session session) : ICustomPage
             slots[i] = ButtonAt("", 9, 69 + 41 * i, 173, 36, () => Select(targets[index]));
         }
 
+        mapPrev = ButtonAt("<", 6, 62, 26, 32, () => Map(-1));
+        mapName = ButtonAt("", 33, 62, 125, 32, () => Map(1));
+        mapNext = ButtonAt(">", 159, 62, 26, 32, () => Map(1));
+        for (int i = 0; i < scenes.Length; i++)
+        {
+            int index = i;
+            scenes[i] = ButtonAt("", 9, 98 + 34 * i, 173, 32, () => Choose(sequences[index], 0));
+        }
+        seatSelect = ButtonAt("", 9, 371, 85, 30, () =>
+        {
+            if (pose.Selected is { Sequence: { } seq } p) Choose(seq, (p.Seat + 1) % seq.Seats);
+        });
+        partner = ButtonAt(T("tab.boss"), 98, 371, 84, 30, () =>
+        {
+            if (pose.Selected is not { Sequence: { Paired: true } seq } p) return;
+            showPartner = !showPartner;
+            Choose(seq, p.Seat);
+        });
         stand = ButtonAt(T("pose.standing"), 207, 55, 89, 31, () => { pose.Stand(); SetPose(); });
         prevIdle = ButtonAt("<", 301, 55, 30, 31, () => { pose.Step(-1); SetPose(); });
         idle = ButtonAt(T("pose.idle"), 334, 55, 176, 31, () =>
         {
-            if (pose.Selected == null) pose.Step(1);
+            if (category == Target.Player) pose.Choose(new(PreviewScene.Idle));
+            else if (pose.Selected == null) pose.Step(1);
             SetPose();
         });
         nextIdle = ButtonAt(">", 513, 55, 30, 31, () => { pose.Step(1); SetPose(); });
@@ -76,11 +107,17 @@ internal sealed class Wardrobe(Session session) : ICustomPage
         for (int i = 0; i < symbols.Length; i++)
         {
             int index = i;
-            viewControls.Add(ButtonAt(symbols[i], 269 + i * 54, 409, 48, 30, () =>
+            viewControls.Add(ButtonAt(symbols[i], 202 + i * 36, 409, 34, 30, () =>
                 stage?.Adjust(index == 0 ? -22.5f : index == 3 ? 22.5f : 0,
                     index == 1 ? -.2f : index == 2 ? .2f : 0)));
         }
 
+        play = ButtonAt(T("pose.play"), 350, 409, 92, 30, () => stage?.Playback?.Toggle(Time.unscaledTime));
+        loop = ButtonAt(T("pose.loop"), 445, 409, 99, 30, () =>
+        {
+            if (stage?.Playback is { } track) track.Loop = !track.Loop;
+        });
+        CreateTimeline();
         name = TextAt("", 568, 62, 270, 26, 18);
         author = TextAt("", 568, 88, 270, 18, 12);
         var template = menu && menu.outfitSelectionPrefab ? menu.outfitSelectionPrefab.transform : null;
@@ -102,7 +139,78 @@ internal sealed class Wardrobe(Session session) : ICustomPage
         stock = ButtonAt(T("model.original"), 707, 360, 128, 33, () => { draft.Stock(); Preview(); });
         refresh = ButtonAt(T("action.refresh"), 9, 409, 173, 33, () => session.Refresh(browse: true));
         apply = ButtonAt(T("action.apply"), 569, 409, 145, 33, Apply);
+        backdrop = Element(panel, "Cinema", 0, 0, Width, Height).gameObject.AddComponent<Image>();
+        backdrop.color = Color.black;
+        screen = Element(backdrop.rectTransform, "Screen", 97, 0, 656, 369).gameObject.AddComponent<RawImage>();
+        loadingScene = TextAt(T("status.loading"), 150, 160, 550, 48, 19);
+        loadingScene.transform.SetParent(backdrop.transform, false);
+        backdrop.gameObject.SetActive(false);
+        countSelect = ButtonAt("", 98, 371, 84, 30, () =>
+        {
+            if (pose.Selected?.Sequence?.Ending is { } ending) players = ending.NextCount(players);
+        });
+        cinema = ButtonAt(T("pose.cinema"), 9, 409, 173, 33, () => stage?.ToggleCinema(players));
+        foreach (var control in new Transform[] { play.transform, loop.transform, timeline.transform, time.transform })
+            control.SetAsLastSibling();
         Category(Target.Player);
+    }
+
+    private void CreateTimeline()
+    {
+        var root = Element(panel, "Timeline", 207, 373, 220, 30);
+        root.gameObject.AddComponent<Image>().color = Color.clear;
+        var line = Element(root, "Track", 0, 13, 220, 4);
+        var background = line.gameObject.AddComponent<Image>();
+        background.color = new Color(.32f, .28f, .22f, 1);
+        background.raycastTarget = false;
+        var fill = Element(line, "Fill", 0, 0, 0, 0);
+        fill.gameObject.AddComponent<Image>().color = Warm;
+        var handle = Element(Element(root, "Travel", 0, 6, 220, 18), "Handle", 0, 0, 7, 0);
+        handle.pivot = new Vector2(.5f, .5f);
+        var thumb = handle.gameObject.AddComponent<Image>();
+        thumb.color = Warm;
+        timeline = root.gameObject.AddComponent<Slider>();
+        timeline.minValue = 0;
+        timeline.maxValue = 1;
+        timeline.targetGraphic = thumb;
+        timeline.handleRect = handle;
+        timeline.fillRect = fill;
+        timeline.onValueChanged = new Slider.SliderEvent();
+        timeline.onValueChanged.AddListener((UnityEngine.Events.UnityAction<float>)(Action<float>)(v => stage?.Seek(v)));
+        time = TextAt("", 430, 373, 115, 30, 13);
+    }
+
+    private void UpdatePlayback()
+    {
+        var track = stage?.Playback;
+        bool full = stage?.Full == true;
+        bool loadingSet = stage?.CinemaLoading == true;
+        var ending = pose.Selected?.Sequence?.Ending;
+        bool offer = full || ending != null && track != null && EndingLocation.Available(ending);
+        countSelect.gameObject.SetActive(offer && !full);
+        if (offer && !full)
+        {
+            countSelect.interactable = ending.Players.Length > 1;
+            Caption(countSelect).text = T("pose.players") + " " + ending.PlayerCount(players);
+        }
+        cinema.gameObject.SetActive(offer);
+        refresh.gameObject.SetActive(!offer);
+        Caption(cinema).text = full ? T("pose.return") : T("pose.cinema") +
+            (offer ? $" ×{ending.PlayerCount(players)}" : "");
+        backdrop.gameObject.SetActive(full);
+        screen.enabled = full && !loadingSet;
+        screen.texture = full ? portrait.texture : null;
+        loadingScene.enabled = loadingSet;
+        bool ready = track != null && !loadingSet;
+        play.gameObject.SetActive(ready);
+        loop.gameObject.SetActive(ready);
+        timeline.gameObject.SetActive(ready);
+        time.gameObject.SetActive(ready);
+        if (!ready) return;
+        Caption(play).text = T(track.Running ? "pose.pause" : "pose.play");
+        Mark(loop, track.Loop);
+        timeline.SetValueWithoutNotify(track.Position / track.Duration);
+        time.text = $"{track.Position:0.0} / {track.Duration:0.0} s";
     }
 
     private void Fit()
@@ -139,6 +247,9 @@ internal sealed class Wardrobe(Session session) : ICustomPage
         caption.rectTransform.anchoredPosition = Vector2.zero;
         caption.rectTransform.sizeDelta = new Vector2(-8, 0);
         caption.alignment = TextAnchor.MiddleCenter;
+        caption.resizeTextForBestFit = true;
+        caption.resizeTextMinSize = 9;
+        caption.resizeTextMaxSize = 17;
         return button;
     }
 
@@ -155,10 +266,40 @@ internal sealed class Wardrobe(Session session) : ICustomPage
         };
         for (int i = 0; i < slots.Length; i++)
         {
-            slots[i].gameObject.SetActive(i < targets.Length);
+            slots[i].gameObject.SetActive(value != Target.Player && i < targets.Length);
             if (i < targets.Length) Caption(slots[i]).text = T(i == 0 ? key : "monster." + targets[i]);
         }
+        if (value == Target.Player) mapIndex = 0;
+        Map(0);
         Select(value);
+    }
+
+    private void Choose(PreviewSequence sequence, int seat)
+    {
+        pose.Choose(sequence, seat, showPartner);
+        SetPose();
+    }
+
+    private void Map(int delta)
+    {
+        bool player = category == Target.Player;
+        mapPrev.gameObject.SetActive(player);
+        mapName.gameObject.SetActive(player);
+        mapNext.gameObject.SetActive(player);
+        var maps = PreviewSequence.Maps;
+        mapIndex = (mapIndex + delta + maps.Length) % maps.Length;
+        Caption(mapName).text = T("monster." + maps[mapIndex]);
+        sequences = PreviewSequence.For(maps[mapIndex]);
+        for (int i = 0; i < scenes.Length; i++)
+        {
+            scenes[i].gameObject.SetActive(player && i < sequences.Length);
+            if (!player || i >= sequences.Length) continue;
+            var seq = sequences[i];
+            int number = sequences.Take(i + 1).Count(s => s.Scene == seq.Scene);
+            string suffix = sequences.Count(s => s.Scene == seq.Scene) > 1 ? " " + number : "";
+            Caption(scenes[i]).text = T("pose." + seq.Scene.ToString().ToLowerInvariant()) + suffix;
+        }
+        if (delta != 0) { pose.Stand(); SetPose(); }
     }
 
     private static void Mark(Button button, bool chosen)
@@ -169,10 +310,16 @@ internal sealed class Wardrobe(Session session) : ICustomPage
 
     private void Select(Target slot)
     {
+        if (stockPreview)
+        {
+            stage?.Dispose();
+            stage = null;
+            stockPreview = false;
+        }
         pose = new PoseChoice(slot);
-        SetPose();
         catalog = session.Catalog;
         draft = new ModelSelection(catalog, slot, slot == Target.Player ? Plugin.Selection.Value : session.SelectedId(slot));
+        SetPose();
         for (int i = 0; i < targets.Length; i++) Mark(slots[i], targets[i] == slot);
         follow.gameObject.SetActive(draft.Individual);
         Move(0);
@@ -182,21 +329,36 @@ internal sealed class Wardrobe(Session session) : ICustomPage
     private void SetPose()
     {
         // Never reveal a different character's movement just by changing slots.
-        if (stockIdle && pose.Selected != null) failed = false;
-        if (stockIdle && pose.Selected == null)
+        var profile = draft.PreviewPose(pose.Selected);
+        if (stockPreview && profile != null) failed = false;
+        if (stockPreview && profile == null)
         {
             stage?.Dispose();
             stage = null;
         }
-        else stage?.SetPose(pose.Selected);
+        else stage?.SetPose(profile);
         UpdateMode();
     }
 
     private void UpdateMode()
     {
         bool active = pose.Selected != null && stage?.MotionFailed != true;
+        for (int i = 0; i < viewControls.Count; i++)
+        {
+            var rect = viewControls[i].GetComponent<RectTransform>();
+            rect.anchoredPosition = new Vector2(active ? 202 + i * 36 : 269 + i * 54, -409);
+            rect.sizeDelta = new Vector2(active ? 34 : 48, 30);
+        }
         Mark(stand, !active);
-        Mark(idle, active);
+        Mark(idle, active && pose.Selected?.Scene == PreviewScene.Idle);
+        var selected = active ? pose.Selected?.Sequence : null;
+        for (int i = 0; i < sequences.Length; i++) Mark(scenes[i], selected == sequences[i]);
+        seatSelect.gameObject.SetActive(selected?.Seats > 1);
+        if (selected?.Seats > 1) Caption(seatSelect).text = T("pose.seat") + " " + (pose.Selected.Value.Seat + 1);
+        partner.gameObject.SetActive(selected?.Paired == true);
+        Mark(partner, showPartner);
+        portrait.rectTransform.sizeDelta = active ? new Vector2(210, 280) : new Vector2(237, 316);
+        portrait.rectTransform.anchoredPosition = new Vector2(active ? 270 : 256, -89);
         Caption(idle).text = active && pose.Multiple ? T("monster." + pose.Selected.Value.Slot) : T("pose.idle");
         prevIdle.gameObject.SetActive(active && pose.Multiple);
         nextIdle.gameObject.SetActive(active && pose.Multiple);
@@ -224,7 +386,7 @@ internal sealed class Wardrobe(Session session) : ICustomPage
         MarkCards();
         string inherited = draft.Individual ? session.SelectedId(category) : "";
         string id = draft.Effective(inherited);
-        stockIdle = draft.AllowsStockIdle(inherited);
+        stockPreview = draft.UsesStock(inherited);
         var entry = catalog.Find(id);
         missing = id.Length != 0 && entry == null;
         string title = entry?.Info.Name ?? T(id.Length == 0 ? "model.original" : "model.missing");
@@ -262,7 +424,7 @@ internal sealed class Wardrobe(Session session) : ICustomPage
                 loading = desired;
                 pending = Task.Run(loading.Load);
             }
-            if (stockIdle && pose.Selected != null && stage == null && !failed)
+            if (stockPreview && draft.PreviewPose(pose.Selected) != null && stage == null && !failed)
             {
                 stage = new PreviewStage(portrait, null);
                 SetPose();
@@ -276,17 +438,20 @@ internal sealed class Wardrobe(Session session) : ICustomPage
             stage = null;
             Plugin.Logger.LogWarning("[Preview] " + e);
         }
-        if ((stage?.MotionFailed == true || failed && stockIdle) && pose.Selected != null)
+        if ((stage?.MotionFailed == true || failed && stockPreview) && pose.Selected != null)
         {
             pose.Stand();
             UpdateMode();
         }
+        UpdatePlayback();
+        seatSelect.interactable = partner.interactable = stockPreview || stage != null && desired != null;
+        foreach (var button in scenes) button.interactable = stockPreview || stage != null && desired != null;
         placeholder.enabled = !portrait.enabled;
-        stand.interactable = idle.interactable = prevIdle.interactable = nextIdle.interactable = stage != null || stockIdle;
+        stand.interactable = idle.interactable = prevIdle.interactable = nextIdle.interactable = stage != null || stockPreview;
         foreach (var button in viewControls) button.interactable = stage != null;
         refresh.interactable = !session.Busy;
         apply.interactable = draft.CanApply(session.Catalog, Current, session.Busy, stage != null);
-        status.text = session.Busy ? session.Status : failed ? T("status.readError") :
+        status.text = stage?.CinemaFailed == true ? T("pose.error") : session.Busy ? session.Status : failed ? T("status.readError") :
             desired != null && stage == null ? Strings.Get("status.load", desired.Info.Name) :
             stage?.Preparing == true ? T("status.loading") :
             stage?.MotionFailed == true ? T("pose.error") :

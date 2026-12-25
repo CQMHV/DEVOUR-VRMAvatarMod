@@ -23,7 +23,9 @@ internal sealed class ModelSelection(Catalog catalog, Target target, string curr
     }
 
     public string Effective(string category) => Following ? category : Original ? "" : Choice;
-    public bool AllowsStockIdle(string category) => target != Target.Player && Effective(category).Length == 0;
+    public bool UsesStock(string category) => Effective(category).Length == 0;
+    public IdleProfile? PreviewPose(IdleProfile? pose) => pose ??
+        (target == Target.Player && Original ? IdleProfile.StandingPlayer : null);
 
     public void Choose(Entry entry)
     {

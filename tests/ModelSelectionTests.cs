@@ -243,15 +243,30 @@ internal static class ModelSelectionTests
         foreach (var slot in Enum.GetValues<Target>())
         {
             var stock = new ModelSelection(catalog, slot, "");
-            check(stock.AllowsStockIdle("") == (slot != Target.Player), $"original idle scope {slot}");
+            check(stock.UsesStock(""), $"stock scope {slot}");
+            check((stock.PreviewPose(null)?.Standing == true) == (slot == Target.Player),
+                $"only the original player stands {slot}");
+            if (slot == Target.Player)
+            {
+                check(stock.PreviewPose(null)?.Prefab == "SurvivalCultist" &&
+                    IdleProfile.RobeKey == "Characters/Cultist/Robe", "player robe and skeleton");
+                foreach (var map in PreviewSequence.Maps)
+                    foreach (var scenario in PreviewSequence.For(map))
+                    {
+                        var profile = IdleProfile.PlayerScene(scenario, scenario.Seats - 1, true);
+                        check(stock.PreviewPose(profile) == profile && !profile.Standing,
+                            $"preserve original player seat, motion and partner {map}");
+                    }
+            }
             if (stock.Individual)
             {
-                check(!stock.AllowsStockIdle("missing"), $"inherited missing VRM stays missing for {slot}");
+                check(!stock.UsesStock("missing"), $"inherited missing VRM stays missing for {slot}");
                 stock.Stock();
-                check(stock.AllowsStockIdle("custom"), $"explicit original overrides custom for {slot}");
+                check(stock.UsesStock("custom"), $"explicit original overrides custom for {slot}");
             }
             stock.Choose(catalog.Models[0]);
-            check(!stock.AllowsStockIdle(""), $"VRM never reveals original for {slot}");
+            check(stock.PreviewPose(null) == null, $"VRM standing pose {slot}");
+            check(!stock.UsesStock(""), $"VRM never reveals original for {slot}");
             var pose = new PoseChoice(slot);
             check(pose.Selected == null, $"standing before explicit opt-in for {slot}");
             var expected = slot switch
