@@ -73,50 +73,65 @@ internal sealed class MonsterViews : IDisposable
             used.Clear();
             present.Clear();
             survival = match;
-            foreach (var boss in Object.FindObjectsOfType<SurvivalAzazelBehaviour>())
+            bool bosses = choice.Uses(Target.Boss);
+            bool minions = choice.Uses(Target.Demon);
+            bool dolls = !string.IsNullOrEmpty(choice.Resolve(Target.Doll));
+            if (bosses)
             {
-                if (!boss || !boss.animator || !boss.animator.avatar) continue;
-                var slot = boss.GetComponent<AzazelZaraBehaviour>() ? Target.Zara :
-                    MonsterSceneRole.Slot(boss.animator.avatar.name) ?? Target.Boss;
-                Select(slot)?.TrackBoss(slot, boss);
-            }
-            foreach (var demon in Object.FindObjectsOfType<SurvivalDemonBehaviour>())
-            {
-                if (!demon || !demon.animator || !demon.animator.avatar || !demon.animator.avatar.isHuman) continue;
-                var slot = MonsterSceneRole.Slot(demon.animator.avatar.name) ?? Target.Demon;
-                Select(slot)?.Track(slot, demon, demon.animator, demon.bodyRenderers, demon.eyesRenderers,
-                    [demon.horn1Renderer, demon.horn2Renderer]);
-            }
-            foreach (var ghost in Object.FindObjectsOfType<PurgatoryGhostBehaviour>())
-                if (ghost && ghost.m_Animator && ghost.m_Animator.avatar && ghost.m_Animator.avatar.isHuman)
-                    Select(Target.Ghost)?.Watch(ghost.m_Animator);
-            foreach (var doll in Object.FindObjectsOfType<DollBehaviour>())
-                if (doll && doll.animator && doll.animator.avatar && doll.animator.avatar.isHuman)
-                    Select(Target.Doll)?.Track(Target.Doll, doll, doll.animator, doll.BodyRenderers, doll.HeadRenderers,
-                        doll.EyeRenderers?.Select(x => (Renderer)x).ToArray());
-            foreach (var head in DollHeadView.Roots())
-                Select(Target.Doll)?.TrackHead(head);
-            foreach (var bone in Object.FindObjectsOfType<CorpseBehaviour>())
-                if (bone) TrackCorpse(bone.m_Animator);
-            foreach (var bone in Object.FindObjectsOfType<PurgatoryCorpseBehaviour>())
-                if (bone) TrackCorpse(bone.m_Animator);
-            // Basic enemy controllers also include the Town ghosts. Only their own humanoid rigs qualify.
-            foreach (var enemy in Object.FindObjectsOfType<EntityEventListener<IEnemyBasicState>>())
-            {
-                if (!enemy) continue;
-                foreach (var rig in enemy.gameObject.GetComponentsInChildren<Animator>(true))
+                foreach (var boss in Object.FindObjectsOfType<SurvivalAzazelBehaviour>())
                 {
-                    if (!rig || !rig.avatar || !rig.avatar.isHuman ||
-                        rig.GetComponentInParent<CharacterLoader>(true) || rig.GetComponentInParent<CutsceneCharacterLoader>(true) ||
-                        rig.GetComponentInParent<BoltEntity>(true) != enemy.entity) continue;
-                    var slot = MonsterSceneRole.Slot(rig.avatar.name) ?? Target.Demon;
-                    if (!MonsterOutfits.IsBoss(slot)) Select(slot)?.Watch(rig);
+                    if (!boss || !boss.animator || !boss.animator.avatar) continue;
+                    var slot = boss.GetComponent<AzazelZaraBehaviour>() ? Target.Zara :
+                        MonsterSceneRole.Slot(boss.animator.avatar.name) ?? Target.Boss;
+                    Select(slot)?.TrackBoss(slot, boss);
                 }
+            }
+            if (minions)
+            {
+                foreach (var demon in Object.FindObjectsOfType<SurvivalDemonBehaviour>())
+                {
+                    if (!demon || !demon.animator || !demon.animator.avatar || !demon.animator.avatar.isHuman) continue;
+                    var slot = MonsterSceneRole.Slot(demon.animator.avatar.name) ?? Target.Demon;
+                    Select(slot)?.Track(slot, demon, demon.animator, demon.bodyRenderers, demon.eyesRenderers,
+                        [demon.horn1Renderer, demon.horn2Renderer]);
+                }
+                foreach (var ghost in Object.FindObjectsOfType<PurgatoryGhostBehaviour>())
+                    if (ghost && ghost.m_Animator && ghost.m_Animator.avatar && ghost.m_Animator.avatar.isHuman)
+                        Select(Target.Ghost)?.Watch(ghost.m_Animator);
+                foreach (var bone in Object.FindObjectsOfType<CorpseBehaviour>())
+                    if (bone) TrackCorpse(bone.m_Animator);
+                foreach (var bone in Object.FindObjectsOfType<PurgatoryCorpseBehaviour>())
+                    if (bone) TrackCorpse(bone.m_Animator);
+            }
+            if (minions || dolls)
+            {
+                // Basic enemy controllers also include the Town ghosts. Only their own humanoid rigs qualify.
+                foreach (var enemy in Object.FindObjectsOfType<EntityEventListener<IEnemyBasicState>>())
+                {
+                    if (!enemy) continue;
+                    foreach (var rig in enemy.gameObject.GetComponentsInChildren<Animator>(true))
+                    {
+                        if (!rig || !rig.avatar || !rig.avatar.isHuman ||
+                            rig.GetComponentInParent<CharacterLoader>(true) || rig.GetComponentInParent<CutsceneCharacterLoader>(true) ||
+                            rig.GetComponentInParent<BoltEntity>(true) != enemy.entity) continue;
+                        var slot = MonsterSceneRole.Slot(rig.avatar.name) ?? Target.Demon;
+                        if (!MonsterOutfits.IsBoss(slot)) Select(slot)?.Watch(rig);
+                    }
+                }
+            }
+            if (dolls)
+            {
+                foreach (var doll in Object.FindObjectsOfType<DollBehaviour>())
+                    if (doll && doll.animator && doll.animator.avatar && doll.animator.avatar.isHuman)
+                        Select(Target.Doll)?.Track(Target.Doll, doll, doll.animator, doll.BodyRenderers, doll.HeadRenderers,
+                            doll.EyeRenderers?.Select(x => (Renderer)x).ToArray());
+                foreach (var head in DollHeadView.Roots())
+                    Select(Target.Doll)?.TrackHead(head);
             }
             try
             {
                 roots = SceneRoots.Read(match);
-                TrackScenes(match);
+                if (bosses || minions || dolls) TrackScenes(match);
                 failed = false;
             }
             catch (Exception e)

@@ -8,6 +8,9 @@ internal static class ModelSelectionTests
 {
     public static void Run(Catalog catalog, Action<bool, string> check)
     {
+        var specific = new MonsterOutfits("", "", new Dictionary<Target, string> { [Target.Inmate] = "model" });
+        check(specific.Uses(Target.Demon) && !specific.Uses(Target.Boss) && !specific.Uses(Target.Offering) &&
+            !default(MonsterOutfits).Uses(Target.Demon), "scan only categories with replacements including individual overrides");
         check(Cue.SampleTime(5, 0, true) == 0 && Cue.SampleTime(5, 0, false) == 0 &&
             Cue.SampleTime(-1, 1, false) == 0, "static director poses and negative preroll");
         check(Interaction.All.Length == 14, "all paired actions");

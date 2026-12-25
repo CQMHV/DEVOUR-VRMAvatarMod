@@ -19,6 +19,15 @@ internal readonly record struct MonsterOutfits(string Boss, string Demon,
         IsBoss(slot) ? Target.Boss : Target.Demon;
     public static bool IsBoss(Target slot) => slot == Target.Boss || slot is >= Target.Anna and <= Target.Kai;
 
+    // Include the category default for as-yet unknown humanoid variants.
+    internal bool Uses(Target category)
+    {
+        if (!string.IsNullOrEmpty(Resolve(category))) return true;
+        foreach (var slot in Individuals)
+            if (Category(slot) == category && !string.IsNullOrEmpty(Resolve(slot))) return true;
+        return false;
+    }
+
     public MonsterOutfits ForScene(IReadOnlyCollection<Target> slots)
     {
         if (slots.Count == 0) return default;

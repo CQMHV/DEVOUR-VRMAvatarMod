@@ -168,16 +168,20 @@ internal static class SceneBodies
         return null;
     }
 
+    private static readonly List<KeyValuePair<int, Body>> activeBodies = new();
+
     public static void Animate()
     {
         if (bodies.Count == 0) return;
         CheckScene();
-        foreach (var (key, body) in bodies.ToArray())
+        activeBodies.AddRange(bodies);
+        foreach (var (key, body) in activeBodies)
         {
             try { if (body.Update()) continue; }
             catch (Exception e) { Warn("animate", e); }
             Remove(key);
         }
+        activeBodies.Clear();
     }
 
     public static void Clear()
