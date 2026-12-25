@@ -17,14 +17,29 @@ internal sealed class PreviewStage : IDisposable
     private readonly RenderTexture texture;
     private readonly Transform pivot, body, chest;
     private IdlePreview idle;
-    private StockPreview stock;
+    private StockPreview stock, partner;
+    private IdlePreview opponent;
+    private Quaternion partnerRotation;
+    private float pairRadius;
     private readonly Transform[] nodes;
-    private readonly Transform hip, left, right;
+    private readonly Transform hip, left, right, head;
+    private readonly float headroom;
     private readonly Quaternion standingYaw, leftRest, rightRest;
     private readonly SpringPlayer springs;
     private PreviewClock clock;
+    private readonly PreviewPlayback playback = new();
+    public PreviewPlayback Playback => playing && !idle.Profile.Standing ? playback : null;
+
+    public void Seek(float fraction)
+    {
+        if (!playing) return;
+        playback.Seek(fraction);
+        pointer.Clear();
+        nextFrame = 0;
+    }
     private IEnumerator<string> preparing;
     private bool playing;
+    private Ending resumeEnding;
     public bool Preparing => preparing != null;
     private Avatar avatar;
     private PoseHandle writer;
@@ -59,6 +74,8 @@ internal sealed class PreviewStage : IDisposable
                 hip = bones[BoneSlot.Hips];
                 joints = bones.Where(p => p.Key < BoneSlot.LeftHandThumb1).Select(p => p.Value).ToArray();
                 if (!float.IsFinite(height) || height <= 0) throw new InvalidDataException("Invalid model height");
+                head = bones[BoneSlot.Head];
+                headroom = StockFrame.Headroom(height, body.InverseTransformPoint(head.position).y);
                 pivot.localScale = Vector3.one * (1.8f / height);
                 if (assets.Springs is { Segments.Length: > 0 } rig)
                     springs = new SpringPlayer(rig, nodes, Mathf.Abs(body.lossyScale.x));
@@ -139,6 +156,7 @@ internal sealed class PreviewStage : IDisposable
         nextFrame = 0;
         if (profile == null)
         {
+            resumeEnding = null;
             if (Preparing) DropSource();
             if (playing) Stand();
             return;
@@ -148,6 +166,8 @@ internal sealed class PreviewStage : IDisposable
             if (!playing && !Preparing) Play();
             return;
         }
+        if (playing) resumeEnding = idle.Profile.Sequence?.Ending;
+        if (resumeEnding != profile.Value.Sequence?.Ending) resumeEnding = null;
         DropSource();
         if (playing) Stand();
         idle = new IdlePreview(profile.Value);
@@ -171,6 +191,13 @@ internal sealed class PreviewStage : IDisposable
         {
             pending = steps.MoveNext();
             if (pending) yield return steps.Current;
+        }
+        if (idle.Profile.Together || idle.Profile.Sequence?.Action?.NeedsRig == true)
+        {
+            if (idle.Profile.Together) partner = new StockPreview(Layer);
+            opponent = new IdlePreview(idle.Profile.Partner());
+            using var build = opponent.Prepare(partner);
+            while (build.MoveNext()) yield return build.Current;
         }
         yield return "animation graph";
     }
@@ -200,6 +227,10 @@ internal sealed class PreviewStage : IDisposable
     private void Play()
     {
         frameSize = 0;
+        float duration = idle.Profile.Sequence?.Ending?.Duration ?? opponent?.Length ?? idle.Length;
+        if (resumeEnding != null) playback.ResumeAfterLoad(Time.unscaledTime);
+        else if (!idle.Profile.Standing) playback.Start(idle.Profile.Scene, duration, Time.unscaledTime);
+        resumeEnding = null;
         playing = true;
         if (assets != null) body.localRotation = Quaternion.identity;
         clock = default;
@@ -209,6 +240,8 @@ internal sealed class PreviewStage : IDisposable
     private void Stand()
     {
         playing = false;
+        pivot.localPosition = Vector3.zero;
+        pairRadius = 0;
         if (assets == null) return;
         body.localRotation = standingYaw;
         assets.RestoreBindPose(nodes);
@@ -220,6 +253,12 @@ internal sealed class PreviewStage : IDisposable
 
     private void FailIdle(Exception error)
     {
+        var profile = idle?.Profile;
+        var action = profile?.Sequence?.Action;
+        var step = playing ? $"sample {playback.Position:F3}s" : preparing?.Current ?? "prepare";
+        Plugin.Logger.LogWarning($"[Idle preview] {action?.Map ?? profile?.Slot} {profile?.Scene} " +
+            $"{profile?.Clip} {action?.Monster} paired={profile?.Together} vrm={assets != null} {step}: {error}");
+        resumeEnding = null;
         DropSource();
         if (playing) Stand();
         if (writer == null && avatar)
@@ -228,13 +267,16 @@ internal sealed class PreviewStage : IDisposable
             avatar = null;
         }
         MotionFailed = true;
-        Plugin.Logger.LogWarning("[Idle preview] " + error);
     }
 
     private void DropSource()
     {
         preparing?.Dispose();
         preparing = null;
+        opponent?.Dispose();
+        opponent = null;
+        partner?.Dispose();
+        partner = null;
         idle?.Dispose();
         idle = null;
         stock?.Dispose();
@@ -292,19 +334,26 @@ internal sealed class PreviewStage : IDisposable
         float now = Time.unscaledTime;
         nextFrame = now + 1f / 30;
         pivot.localRotation = Quaternion.Euler(0, yaw, 0);
+        bool discontinuity = false;
         if (playing)
         {
             try
             {
-                idle.Sample(writer);
+                if (!idle.Profile.Standing)
+                {
+                    discontinuity = playback.Advance(now);
+                    pivot.localPosition = Vector3.zero;
+                    if (opponent == null) idle.Sample(writer, playback.Position);
+                    else SamplePartner();
+                }
                 if (stock != null)
                 {
                     if (frameSize == 0)
                     {
                         stock.Frame(stage.transform.position);
-                        frameSize = 1.04f;
+                        frameSize = StockFrame.HalfHeight;
                     }
-                    Render(frameSize, .9f);
+                    Render(frameSize, partner == null ? .9f : frameCenter);
                     output.enabled = true;
                     return;
                 }
@@ -316,8 +365,10 @@ internal sealed class PreviewStage : IDisposable
         var (seconds, reset) = clock.Step(now);
         // Run after the final body pose and turntable rotation, before rendering.
         pointer.Apply();
-        springs?.Animate(hip.position, seconds, reset);
-        face.Animate(null, seconds, reset);
+        if (playing && !playback.Running && !discontinuity) seconds = 0;
+        springs?.Animate(hip.position, seconds, reset || discontinuity);
+        face.Animate(null, seconds, reset, playing ? idle.Profile.ExpressionAt(playback.Position) : PlayerFace.Normal,
+            playing ? playback.Position : null);
         // Cover the silhouette even for crawling actors. Measure before yaw
         // so turning the preview does not make the camera breathe.
         if (playing)
@@ -325,12 +376,15 @@ internal sealed class PreviewStage : IDisposable
             float low = float.PositiveInfinity, high = float.NegativeInfinity, radius = 0;
             foreach (var joint in joints)
             {
-                var point = joint.position - pivot.position;
+                var point = joint.position - stage.transform.position;
                 low = Mathf.Min(low, point.y);
                 high = Mathf.Max(high, point.y);
                 radius = Mathf.Max(radius, Mathf.Sqrt(point.x * point.x + point.z * point.z));
             }
+            // The head joint is near the neck. Allow for hair and headwear
+            // above it even when the hands never rise above shoulder height.
             const float margin = .19f;
+            high = Mathf.Max(high, head.position.y - stage.transform.position.y + headroom - margin);
             float size = Mathf.Max((high - low) * .5f + margin, (radius + .65f * margin) / camera.aspect);
             if (frameSize == 0) frameCenter = (high + low) * .5f;
             frameSize = Mathf.Max(Mathf.Max(frameSize, size), Mathf.Max(high - frameCenter, frameCenter - low) + margin);
@@ -342,18 +396,48 @@ internal sealed class PreviewStage : IDisposable
             Plugin.Logger.LogWarning($"[Idle preview] {idle.Profile.Slot} first frame took {firstFrame.ElapsedMilliseconds} ms");
     }
 
+    private void SamplePartner()
+    {
+        if (partner == null)
+        {
+            idle.SampleAction(opponent, playback.Position, writer);
+            return;
+        }
+        var profile = idle.Profile;
+        var rotation = pivot.localRotation;
+        var initial = profile.Sequence.Action.Placement(0);
+        var offset = new Vector3(initial.X, 0, initial.Z);
+        var orientation = Quaternion.Euler(0, 180, 0);
+        partnerRotation = rotation * orientation;
+        var center = new Vector3(offset.x, 0, offset.z) * .5f;
+        var origin = stage.transform.position;
+        partner.Place(origin, rotation, offset - center, orientation);
+        pivot.localPosition = rotation * (Vector3.zero - center);
+        var placement = idle.SampleAction(opponent, playback.Position, writer);
+        pivot.position = placement.Point;
+        pivot.rotation = placement.Rotation;
+        stock?.Place(pivot.position, pivot.localRotation, Vector3.zero, Quaternion.identity);
+        pairRadius = Mathf.Max(pairRadius, center.magnitude + 1.15f);
+        frameSize = Mathf.Max(frameSize, (pairRadius + .25f) / camera.aspect);
+        frameCenter = .95f + offset.y * .5f;
+        frameSize = Mathf.Max(frameSize, Mathf.Abs(offset.y) * .5f + 1.85f);
+    }
+
     private void Render(float extent, float center)
     {
         camera.orthographicSize = extent / zoom;
-        camera.transform.localPosition = new Vector3(0, center + .79f * extent * (1 - 1 / zoom), 3);
+        camera.farClipPlane = 10 + pairRadius * 2;
+        camera.transform.localPosition = new Vector3(0, stock != null ? center : center + .79f * extent * (1 - 1 / zoom), 3 + pairRadius);
         stage.SetActive(true);
         try
         {
             stock?.Show(pivot.localRotation);
+            if (playing) partner?.Show(partnerRotation);
             camera.Render();
         }
         finally
         {
+            partner?.Hide();
             stock?.Hide();
             stage.SetActive(false);
         }

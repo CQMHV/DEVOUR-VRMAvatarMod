@@ -15,20 +15,76 @@ internal sealed class StockPreview(int layer) : IDisposable
     private readonly Dictionary<int, Renderer> parts = new();
     private readonly GameObject turntable = new("Original idle preview");
     private Transform center;
+    private AsyncOperationHandle<GameObject> outfit;
+    private bool requestedOutfit;
 
-    internal IEnumerable<string> Prepare(Target slot, Animator original, Dictionary<int, Transform> copies)
+    private static string BonePath(Transform root, Transform bone)
+    {
+        var path = new Stack<string>();
+        while (bone && bone != root)
+        {
+            path.Push(bone.name);
+            bone = bone.parent;
+        }
+        if (!bone) throw new InvalidDataException("Bone outside original outfit");
+        return string.Join("/", path);
+    }
+
+    internal IEnumerable<string> Prepare(Target slot, Animator original, Dictionary<int, Transform> copies, bool spider, Transform prop)
     {
         Transform Copy(Transform t) => t ? copies[t.GetInstanceID()] : null;
         var root = original.transform;
         center = new GameObject("Center").transform;
         center.SetParent(turntable.transform, false);
+        // The animator copy starts at unit scale. Keep the prefab hierarchy's
+        // scale outside the sampled animator, including non-uniform crawler rigs.
+        center.localScale = root.lossyScale;
         Copy(root).SetParent(center, false);
-        foreach (var part in original.GetComponentsInChildren<Renderer>(true))
+        // SurvivalCultist contains the rig and held props, but the actual player
+        // skins come from the outfit addressable. Never instantiate its scripts.
+        if (slot == Target.Player)
         {
-            if (!part || !part.enabled || !IdleProfile.IncludePart(slot, part.name, part.transform.parent?.name)) continue;
-            var node = part.transform;
-            while (node != root && node.gameObject.activeSelf) node = node.parent;
-            if (node != root) continue;
+            outfit = Addressables.LoadAssetAsync<GameObject>(IdleProfile.RobeKey);
+            requestedOutfit = true;
+            while (!outfit.IsDone) yield return "load player outfit";
+            if (!outfit.Result) throw new InvalidDataException("Missing " + IdleProfile.RobeKey);
+            var skeleton = Copy(root);
+            root = outfit.Result.transform;
+            copies.Add(root.GetInstanceID(), skeleton);
+            foreach (var skin in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (!IdleProfile.IncludePart(slot, skin.name, null)) continue;
+                var node = new GameObject(skin.name).transform;
+                node.SetParent(skeleton, false);
+                node.localPosition = skin.transform.localPosition;
+                node.localRotation = skin.transform.localRotation;
+                node.localScale = skin.transform.localScale;
+                copies.Add(skin.transform.GetInstanceID(), node);
+                foreach (var bone in skin.bones.Append(skin.rootBone))
+                {
+                    if (!bone || copies.ContainsKey(bone.GetInstanceID())) continue;
+                    var path = BonePath(root, bone);
+                    var match = skeleton.Find(path);
+                    if (!match) throw new InvalidDataException("Missing robe bone " + path);
+                    copies.Add(bone.GetInstanceID(), match);
+                }
+            }
+        }
+        foreach (var part in root.GetComponentsInChildren<Renderer>(true))
+        {
+            if (!part || !part.enabled) continue;
+            if (spider)
+            {
+                if (part.transform.parent?.name != "Spider Form" ||
+                    !IdleProfile.IncludePart(Target.Boss, part.name, null)) continue;
+            }
+            else
+            {
+                if (!IdleProfile.IncludePart(slot, part.name, part.transform.parent?.name)) continue;
+                var node = part.transform;
+                while (node != root && (node.gameObject.activeSelf || node == prop)) node = node.parent;
+                if (node != root) continue;
+            }
             var target = Copy(part.transform).gameObject;
             target.layer = layer;
             Renderer output;
@@ -57,7 +113,28 @@ internal sealed class StockPreview(int layer) : IDisposable
         if (parts.Count == 0) throw new InvalidDataException("No original idle meshes for " + slot);
         yield return "copy meshes";
 
-        foreach (var loader in original.GetComponentsInChildren<AddressableMaterialLoader>(true))
+        if (slot == Target.Player)
+        {
+            // The outfit prefab ships with a black loading placeholder.
+            var robe = Addressables.LoadAssetAsync<Material>("Robes/Default");
+            handles.Add(robe);
+            while (!robe.IsDone) yield return "load player robe";
+            if (!robe.Result) throw new InvalidDataException("Missing Robes/Default");
+            foreach (var part in parts.Values)
+            {
+                var materials = part.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    if (!materials[i] || materials[i].name != "RobeTextureLoading") continue;
+                    materials[i] = robe.Result;
+                    changed = true;
+                }
+                if (changed) part.sharedMaterials = materials;
+            }
+        }
+
+        foreach (var loader in root.GetComponentsInChildren<AddressableMaterialLoader>(true))
         {
             foreach (var mapping in loader.Mappings)
             {
@@ -80,40 +157,23 @@ internal sealed class StockPreview(int layer) : IDisposable
 
     internal void Frame(Vector3 origin)
     {
-        // Fit the animated silhouette once, including crawlers and the wheelchair.
-        var mesh = new Mesh();
-        var bounds = new Bounds();
-        bool first = true;
-        try
+        // Sample only the skeleton that drives the visible skins. Mesh import
+        // scales (100 on Sam and Nathan) must never enter the framing calculation.
+        var frame = new StockFrame();
+        foreach (var part in parts.Values)
         {
-            foreach (var part in parts.Values)
-            {
-                Bounds local;
-                if (part.TryCast<SkinnedMeshRenderer>() is { } skin)
-                {
-                    skin.BakeMesh(mesh);
-                    mesh.RecalculateBounds();
-                    local = mesh.bounds;
-                }
-                else local = part.GetComponent<MeshFilter>().sharedMesh.bounds;
-                for (int i = 0; i < 8; i++)
-                {
-                    var corner = new Vector3((i & 1) == 0 ? local.min.x : local.max.x,
-                        (i & 2) == 0 ? local.min.y : local.max.y, (i & 4) == 0 ? local.min.z : local.max.z);
-                    var point = part.transform.TransformPoint(corner);
-                    if (first) bounds = new Bounds(point, Vector3.zero);
-                    else bounds.Encapsulate(point);
-                    first = false;
-                }
-            }
+            if (part.TryCast<SkinnedMeshRenderer>() is not { } skin) continue;
+            foreach (var bone in skin.bones)
+                if (bone) frame.Include(bone.position);
         }
-        finally { Object.Destroy(mesh); }
-        var size = bounds.size;
-        float scale = Mathf.Min(1.8f / size.y, 1.35f / Mathf.Max(size.x, size.z));
-        if (!float.IsFinite(scale) || scale <= 0) throw new InvalidDataException("Invalid original bounds");
-        center.localPosition = -bounds.center;
-        turntable.transform.localScale = Vector3.one * scale;
+        center.localPosition = Vector3.zero - frame.Center;
         turntable.transform.position = origin + Vector3.up * .9f;
+    }
+
+    internal void Place(Vector3 origin, Quaternion yaw, Vector3 offset, Quaternion orientation)
+    {
+        turntable.transform.position = origin + yaw * offset;
+        turntable.transform.localRotation = yaw * orientation;
     }
 
     internal void Show(Quaternion rotation)
@@ -132,5 +192,7 @@ internal sealed class StockPreview(int layer) : IDisposable
         if (turntable) Object.Destroy(turntable);
         foreach (var handle in handles) Addressables.Release(handle);
         handles.Clear();
+        if (requestedOutfit) Addressables.Release(outfit);
+        requestedOutfit = false;
     }
 }
