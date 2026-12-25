@@ -17,6 +17,18 @@ internal sealed class PreviewStage : IDisposable
     private readonly RenderTexture texture;
     private readonly Transform pivot, body, chest;
     private readonly PreviewResources resources = new();
+    private readonly PreviewCache<IdleProfile, Rig> parked = new(3, 3, rig => rig.Dispose());
+    private sealed record Rig(IdlePreview Actor, StockPreview Stock, IdlePreview Other, StockPreview Partner) : IDisposable
+    {
+        public void Dispose()
+        {
+            Other?.Dispose();
+            Partner?.Dispose();
+            Actor?.Dispose();
+            Stock?.Dispose();
+        }
+    }
+
     private IdlePreview idle;
     private StockPreview stock, partner;
     private IdlePreview opponent;
@@ -203,6 +215,7 @@ internal sealed class PreviewStage : IDisposable
         pointer.Clear();
         MotionFailed = false;
         nextFrame = 0;
+        dragging = false;
         if (profile == null)
         {
             resumeEnding = null;
@@ -217,8 +230,16 @@ internal sealed class PreviewStage : IDisposable
         }
         if (playing) resumeEnding = idle.Profile.Sequence?.Ending;
         if (resumeEnding != profile.Value.Sequence?.Ending) resumeEnding = null;
-        DropSource();
+        DropSource(park: true);
         if (playing) Stand();
+        if (parked.Take(profile.Value) is { } rig)
+        {
+            (idle, stock, opponent, partner) = rig;
+            idle.Wake();
+            opponent?.Wake();
+            Play();
+            return;
+        }
         idle = new IdlePreview(profile.Value, resources);
         preparing = Prepare();
     }
@@ -318,18 +339,22 @@ internal sealed class PreviewStage : IDisposable
         MotionFailed = true;
     }
 
-    private void DropSource()
+    private void DropSource(bool park = false)
     {
+        bool ready = !Preparing;
         preparing?.Dispose();
         preparing = null;
-        opponent?.Dispose();
-        opponent = null;
-        partner?.Dispose();
-        partner = null;
-        idle?.Dispose();
-        idle = null;
-        stock?.Dispose();
-        stock = null;
+        var rig = new Rig(idle, stock, opponent, partner);
+        // Timeline bundles have exclusive native ownership. Only cache their bytes.
+        if (park && idle != null && ready && idle.Profile.Track == null)
+        {
+            idle.Park();
+            opponent?.Park();
+            parked.Put(idle.Profile, rig, 1);
+        }
+        else rig.Dispose();
+        idle = opponent = null;
+        stock = partner = null;
         if (assets == null && output) output.enabled = false;
     }
 
@@ -507,6 +532,7 @@ internal sealed class PreviewStage : IDisposable
     {
         CloseCinema();
         DropSource();
+        parked.Clear();
         writer?.Dispose();
         if (avatar) Object.Destroy(avatar);
         if (output) { output.texture = null; output.enabled = false; }

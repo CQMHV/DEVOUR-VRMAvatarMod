@@ -51,6 +51,15 @@ internal sealed class IdlePreview : IDisposable
         this.resources = resources ?? new();
     }
 
+    internal void Park()
+    {
+        fall?.Dispose();
+        fall = null;
+        source.SetActive(false);
+    }
+
+    internal void Wake() => source.SetActive(true);
+
     // Each MoveNext runs on Unity's main thread. No game objects are created
     // by a worker and the caller may dispose a partly prepared source.
     internal IEnumerator<string> Prepare(StockPreview stock)

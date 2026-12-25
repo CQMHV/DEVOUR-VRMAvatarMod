@@ -159,6 +159,9 @@ internal sealed class StockPreview(int layer) : IDisposable
     {
         // Sample only the skeleton that drives the visible skins. Mesh import
         // scales (100 on Sam and Nathan) must never enter the framing calculation.
+        turntable.transform.position = Vector3.zero;
+        turntable.transform.localRotation = Quaternion.identity;
+        center.localPosition = Vector3.zero;
         var frame = new StockFrame();
         foreach (var part in parts.Values)
         {
